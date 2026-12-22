@@ -61,3 +61,9 @@ The [acceptance guide](docs/ACCEPTANCE.md) explains how to repeat offline checks
 The bridge connects to Live on loopback. Local analysis and library indexing work with files on your machine. Keep the endpoints on loopback and connect only trusted clients. The bridge has no built-in authentication, and a connected client can issue edits and request local audio files.
 
 [MIT license](LICENSE)
+
+## Local Live sample conversion
+
+For licensed Factory Pack AIFC samples tagged `able`, install the audio extra and connect the Remote Script. Open a disposable, stopped, empty untitled set with no other work in progress. Run `python scripts/cache_live_aifc.py "path/to/sample.aif"` from the checkout. Multiple paths are supported. Leave Live idle until the command finishes.
+
+Live creates a temporary audio track and crops each unwarped sample to its entire length. The script checks frame count, rate, channel count and bit depth before caching PCM under `live-pcm` in the bridge data directory. Use the same `AGENT_BRIDGE_DATA_DIR` for conversion and analysis. Signal, semantic and reference analysis reuse the local cache by source SHA-256. The script removes its track. Live retains temporary crop files and undo history. Discard the disposable set after conversion. Keep the cache private.

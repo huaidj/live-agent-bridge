@@ -17,7 +17,7 @@ PROPRIETARY_AIFC = {b"able": "Ableton-encoded AIFC (codec 'able'); only Live can
 
 
 class UndecodableAudio(ValueError):
-    """The file is valid but uses a codec no local decoder supports; retrying will not help."""
+    """The source requires a local conversion by Live."""
 
 
 def aifc_compression(path: str) -> bytes | None:
@@ -39,11 +39,25 @@ def aifc_compression(path: str) -> bytes | None:
             f.seek(size + (size & 1), 1)
 
 
-def check_decodable(path: str) -> None:
+def decoded_path(path: str) -> str:
+    """Resolve an opt-in Live conversion by source content, without touching the running set."""
+    from pathlib import Path
+
     if path.lower().endswith((".aif", ".aiff", ".aifc")):
         reason = PROPRIETARY_AIFC.get(aifc_compression(path) or b"")
         if reason:
-            raise UndecodableAudio(reason)
+            from ..taste.paths import data_dir
+            from .library import content_hash
+
+            cached = data_dir() / "live-pcm" / (content_hash(Path(path)) + ".aiff")
+            if cached.is_file():
+                return str(cached)
+            raise UndecodableAudio(reason + ". Run scripts/cache_live_aifc.py on a blank set first.")
+    return path
+
+
+def check_decodable(path: str) -> None:
+    decoded_path(path)
 
 
 def estimate_tempo(mono, sr: int):
@@ -193,7 +207,7 @@ def analyze_file(path: str, max_seconds: float = 120, offset_seconds: float = 0.
         from scipy import signal
     except ImportError:
         raise ValueError('Audio analysis needs the optional dependencies: uv pip install -e ".[audio]"') from None
-    check_decodable(path)
+    path = decoded_path(path)
     info = sf.info(path)
     if info.channels > 8 or info.samplerate < 1000 or info.samplerate > 384000:
         raise ValueError("Unsupported sample rate/channel count")

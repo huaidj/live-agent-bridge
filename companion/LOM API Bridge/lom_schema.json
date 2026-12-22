@@ -4755,6 +4755,158 @@
             }
           },
           "return_type_validation": "native_result"
+        },
+        "root_note": {
+          "name": "root_note",
+          "kind": "properties",
+          "documentation_section": "properties",
+          "value_type": "int",
+          "ref_types": [],
+          "collection": false,
+          "documented_type": "int",
+          "access": [
+            "get",
+            "set",
+            "observe"
+          ],
+          "arguments": [],
+          "dictionary": null,
+          "signature_validation": "not_applicable",
+          "mutating": true,
+          "url": "https://docs.cycling74.com/apiref/lom/clip/#root_note",
+          "min_version": "12.4.15",
+          "declared_operations": [
+            "get",
+            "set",
+            "observe"
+          ],
+          "operation_coverage": {
+            "get": {
+              "schema": "formal_access_and_input_contract",
+              "runtime_acceptance": "not_run"
+            },
+            "set": {
+              "schema": "formal_access_and_input_contract",
+              "runtime_acceptance": "not_run"
+            },
+            "observe": {
+              "schema": "formal_access_and_input_contract",
+              "runtime_acceptance": "not_run"
+            }
+          },
+          "minimum": 0.0,
+          "maximum": 11.0
+        },
+        "scale_name": {
+          "name": "scale_name",
+          "kind": "properties",
+          "documentation_section": "properties",
+          "value_type": "symbol",
+          "ref_types": [],
+          "collection": false,
+          "documented_type": "unicode",
+          "access": [
+            "get",
+            "set",
+            "observe"
+          ],
+          "arguments": [],
+          "dictionary": null,
+          "signature_validation": "not_applicable",
+          "mutating": true,
+          "url": "https://docs.cycling74.com/apiref/lom/clip/#scale_name",
+          "min_version": "12.4.15",
+          "declared_operations": [
+            "get",
+            "set",
+            "observe"
+          ],
+          "operation_coverage": {
+            "get": {
+              "schema": "formal_access_and_input_contract",
+              "runtime_acceptance": "not_run"
+            },
+            "set": {
+              "schema": "formal_access_and_input_contract",
+              "runtime_acceptance": "not_run"
+            },
+            "observe": {
+              "schema": "formal_access_and_input_contract",
+              "runtime_acceptance": "not_run"
+            }
+          }
+        },
+        "scale_mode": {
+          "name": "scale_mode",
+          "kind": "properties",
+          "documentation_section": "properties",
+          "value_type": "bool",
+          "ref_types": [],
+          "collection": false,
+          "documented_type": "bool",
+          "access": [
+            "get",
+            "set",
+            "observe"
+          ],
+          "arguments": [],
+          "dictionary": null,
+          "signature_validation": "not_applicable",
+          "mutating": true,
+          "url": "https://docs.cycling74.com/apiref/lom/clip/#scale_mode",
+          "min_version": "12.4.15",
+          "declared_operations": [
+            "get",
+            "set",
+            "observe"
+          ],
+          "operation_coverage": {
+            "get": {
+              "schema": "formal_access_and_input_contract",
+              "runtime_acceptance": "not_run"
+            },
+            "set": {
+              "schema": "formal_access_and_input_contract",
+              "runtime_acceptance": "not_run"
+            },
+            "observe": {
+              "schema": "formal_access_and_input_contract",
+              "runtime_acceptance": "not_run"
+            }
+          }
+        },
+        "scale_intervals": {
+          "name": "scale_intervals",
+          "kind": "properties",
+          "documentation_section": "properties",
+          "value_type": "list",
+          "ref_types": [],
+          "collection": false,
+          "documented_type": "list",
+          "access": [
+            "get",
+            "observe"
+          ],
+          "arguments": [],
+          "dictionary": null,
+          "signature_validation": "not_applicable",
+          "mutating": false,
+          "url": "https://docs.cycling74.com/apiref/lom/clip/#scale_intervals",
+          "min_version": "12.4.15",
+          "declared_operations": [
+            "get",
+            "observe"
+          ],
+          "operation_coverage": {
+            "get": {
+              "schema": "formal_access_and_input_contract",
+              "runtime_acceptance": "not_run"
+            },
+            "observe": {
+              "schema": "formal_access_and_input_contract",
+              "runtime_acceptance": "not_run"
+            }
+          }
         }
       }
     },
@@ -22596,5 +22748,5 @@
     }
   },
   "object_count": 45,
-  "member_count": 588
+  "member_count": 592
 }

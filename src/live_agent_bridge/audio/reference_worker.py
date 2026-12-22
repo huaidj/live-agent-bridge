@@ -9,7 +9,7 @@ import time
 
 from ..taste.locking import file_lock
 from ..taste.store import TasteStore, utc_now
-from .features import analyze_file, check_decodable
+from .features import analyze_file, decoded_path
 from .library import content_hash
 from .references import VERSION, ReferenceLibrary
 
@@ -49,7 +49,7 @@ def analyze_song(path: str, model, cancelled=lambda: False, progress=lambda: Non
     import soundfile as sf
     from scipy.signal import resample_poly
 
-    check_decodable(path)
+    path = decoded_path(path)
     info = sf.info(path)
     if info.duration <= 0 or info.duration > 3600 or info.channels > 8 or info.samplerate > 384000:
         raise ValueError("Reference must be decodable audio up to 60 minutes and 8 channels")

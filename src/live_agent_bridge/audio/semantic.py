@@ -47,9 +47,9 @@ class LocalCLAP:
         import soundfile as sf
         from scipy.signal import resample_poly
 
-        from .features import check_decodable
+        from .features import decoded_path
 
-        check_decodable(path)
+        path = decoded_path(path)
         with sf.SoundFile(path) as stream:
             sr = stream.samplerate
             data = stream.read(min(stream.frames, sr * 10), dtype="float32", always_2d=True).mean(axis=1)
