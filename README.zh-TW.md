@@ -1,8 +1,17 @@
 # live-agent-bridge
 
-[English](README.md) · 繁體中文 · [最新版本](https://github.com/huaidj/live-agent-bridge/releases/latest)
+[English](README.md) · [简体中文](README.zh-CN.md) · 繁體中文 · [最新版本](https://github.com/huaidj/live-agent-bridge/releases/latest)
 
 **讓支援 MCP 的代理連上電腦裡的 Ableton Live Set。** 代理可以讀取目前的軌道、片段、裝置和播放狀態，對指定目標編輯，再回讀 Live 實際套用的結果。適合把原本要在多條軌道和視窗間反覆點選的工作交給代理處理。
+
+```mermaid
+flowchart LR
+    A["Agent / 助手"] --> B["Local MCP / 本機服務"]
+    B --> C["Remote Script / 控制面"]
+    B -.-> D["Max for Live / 可選"]
+    C --> E["Live Set / 工程"]
+    D --> E
+```
 
 ## 可以做什麼
 

@@ -1,8 +1,17 @@
 # live-agent-bridge
 
-English · [繁體中文](README.zh-TW.md) · [Latest release](https://github.com/huaidj/live-agent-bridge/releases/latest)
+English · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [Latest release](https://github.com/huaidj/live-agent-bridge/releases/latest)
 
 **Connect an MCP-capable agent to the Ableton Live Set on your computer.** The agent can read tracks, clips, devices, and transport from the current Set. It can make targeted edits and read back what Live applied, which makes it useful for work that would otherwise take repeated clicks across the Set.
+
+```mermaid
+flowchart LR
+    A["Agent / 助手"] --> B["Local MCP / 本机服务"]
+    B --> C["Remote Script / 控制面"]
+    B -.-> D["Max for Live / 可选"]
+    C --> E["Live Set / 工程"]
+    D --> E
+```
 
 ## What you can do
 
