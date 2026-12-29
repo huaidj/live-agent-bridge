@@ -14,6 +14,7 @@ semantic = ["transformers>=4.45,<5", "torch>=2.6"]
 rekordbox = ["pyrekordbox>=0.4,<1"]
 
 [project.scripts]
+splice-in-live = "live_agent_bridge.splice_tools:main"
 live-agent-bridge = "live_agent_bridge.cli:main"
 
 [build-system]

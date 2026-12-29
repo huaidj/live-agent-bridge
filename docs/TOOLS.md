@@ -7,6 +7,7 @@ Start with [the project overview](../README.md) or [the copy-once setup prompts]
 | Inspect the set | `get_session`, `live_status`, `get_track`, `get_clip`, `get_notes` |
 | Compose and arrange | `create_clip`, `write_drum_pattern`, `write_chords`, `write_melody`, `edit_notes`, `arrangement`, `cue_points` |
 | Mix and configure | `update_track`, `load_device`, `get_device`, `set_device_params`, `automation`, `routing` |
+| Find local Splice downloads | `splice_status`, `splice_search` (also available through `splice-in-live`) |
 | Search and load local audio | `sample_search`, `sample_library`, `load_sample`, `load_drum_kit`, `simpler` |
 | Edit audio and capture | `clip_edit`, `warp_markers`, `looper`, `record`, `take_lanes` |
 | Inspect devices and racks | `device_control`, `device_special`, `rack`, `plugin_inventory`, `plugin_inspect`, `plugin_snapshot` |
@@ -31,3 +32,9 @@ M4L uses a separate local device and port. Readiness depends on loading that dev
 ## Testing and latency
 
 Use the [acceptance guide](ACCEPTANCE.md) on a disposable set and consult the [measured results](VERIFICATION.md). For a direct round-trip benchmark run `live-agent-bridge bench -n 100`. That benchmark measures the local bridge, separate from the calling agent's overhead.
+
+## Local Live sample conversion
+
+For licensed Factory Pack AIFC samples tagged `able`, install the audio extra and connect the Remote Script. Open a disposable, stopped, empty untitled set with no other work in progress. Run `python scripts/cache_live_aifc.py "path/to/sample.aif"` from the checkout. Multiple paths are supported. Leave Live idle until the command finishes.
+
+Live creates a temporary audio track and crops each unwarped sample to its entire length. The script checks frame count, rate, channel count and bit depth before caching PCM under `live-pcm` in the bridge data directory. Use the same `AGENT_BRIDGE_DATA_DIR` for conversion and analysis. Signal, semantic and reference analysis reuse the local cache by source SHA-256. The script removes its track. Live retains temporary crop files and undo history. Discard the disposable set after conversion. Keep the cache private.

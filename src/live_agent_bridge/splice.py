@@ -1,48 +1,118 @@
-"""Splice integration status, read from local files only.
-
-Live 12's built-in Splice browser is a plug-in talking to Splice's private,
-authenticated API; it exposes nothing to the Live API, and Splice has no public
-account API. So this module never touches credentials (``info.cache`` is
-encrypted and left alone) and never calls Splice servers. It infers state from:
-
-* the installed plug-in and its onboarding / EULA markers,
-* the integration's own log (signed-in user seen, premium downloads that
-  succeeded, connection errors),
-* samples already downloaded to disk (indexed for search and loading).
-
-Subscription status is therefore a *heuristic*, reported with its evidence.
-"""
+"""Local Splice integration and sample discovery. No account tokens or network access."""
 
 from __future__ import annotations
 
 import os
 import re
+import sys
+import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-AUDIO_EXT = {".wav", ".aif", ".aiff", ".flac", ".mp3", ".ogg"}
+from .paths import default_user_library, latest_preference
+
 _TS = re.compile(r"^\[(\d\d/\d\d/\d\d \d\d:\d\d:\d\d)")
 
 
 def _appdata() -> Path:
+    if sys.platform == "darwin":
+        return Path.home() / "Library/Application Support"
     return Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming"))
 
 
 def _localappdata() -> Path:
+    if sys.platform == "darwin":
+        return _appdata()
     return Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
 
 
+def live_destination() -> Path:
+    """The configured parent may also hold unrelated audio. Never tag it wholesale."""
+    default = default_user_library() / "Samples"
+    try:
+        path = latest_preference("Library.cfg")
+        if not path:
+            return default
+        root = ET.parse(path)
+        custom = root.find(".//CustomSpliceDownloadPathMember")
+        mode = root.find(".//SpliceDownloadFolderModeMember")
+        if custom is not None and mode is not None and mode.get("Value", "").lower().startswith("custom"):
+            target = Path(custom.get("Value", "")).expanduser()
+            if target.is_absolute():
+                return target
+        if not os.environ.get("ABLETON_USER_LIBRARY"):
+            parent = root.find(".//UserLibrary/LibraryProject/ProjectPath")
+            name = root.find(".//UserLibrary/LibraryProject/ProjectName")
+            if parent is not None and name is not None:
+                library = Path(parent.get("Value", "")) / name.get("Value", "")
+                if library.is_absolute():
+                    return library / "Samples"
+    except (ET.ParseError, OSError, RuntimeError, ValueError):
+        pass
+    return default
+
+
 def sample_roots() -> list[tuple[str, str]]:
-    """(path, label) of folders where Splice puts downloaded samples."""
-    roots = []
-    for p in (Path.home() / "Documents" / "Splice" / "Samples", Path.home() / "Splice" / "Samples"):
-        if p.is_dir():
-            roots.append((str(p), "Splice"))
-    for p in sorted((_localappdata() / "Ableton" / "Splice").glob("*/Download")):
-        if p.is_dir():
-            roots.append((str(p), "Splice in Live"))
-    return roots
+    """Use an explicit allowlist when supplied, otherwise discover dedicated directories."""
+    candidates = []
+    if "SPLICE_SAMPLE_DIRS" in os.environ:
+        for value in os.environ["SPLICE_SAMPLE_DIRS"].split(os.pathsep):
+            if value and Path(value).expanduser().is_absolute():
+                candidates.append((Path(value).expanduser(), "Splice (configured)"))
+    else:
+        dest = live_destination()
+        for directory in ("Splice", "Splice Sounds", "Splice Samples"):
+            candidates.append((dest / directory, "Splice in Live"))
+        if dest.name.lower() in ("splice", "splice sounds", "splice samples"):
+            candidates.append((dest, "Splice in Live"))
+        for base in (Path.home(), Path.home() / "Documents", Path.home() / "Music"):
+            candidates.append((base / "Splice" / "Samples", "Splice"))
+        for folder in sorted((_localappdata() / "Ableton" / "Splice").glob("*/Download")):
+            candidates.append((folder, "Splice in Live"))
+    roots = {}
+    for path, label in sorted(candidates, key=lambda pair: len(pair[0].parts)):
+        if path.is_symlink() or not path.is_dir():
+            continue
+        path = path.resolve()
+        if path != path.parent and not any(path.is_relative_to(parent) for parent in roots):
+            roots[path] = label
+    return [(str(path), label) for path, label in roots.items()]
+
+
+def _audio(roots):
+    from .samples import _walk
+
+    for root, label in roots:
+        for path, _ in _walk(root):
+            if not Path(path).is_symlink() and not Path(path).name.startswith("."):
+                yield Path(path), Path(root), label
+
+
+def search(query: str, bpm: float | None, tolerance: float, key: str | None,
+           loop: bool | None, limit: int, offset: int) -> dict:
+    """Walk only Splice folders. Never initiate a whole-library scan or open audio."""
+    from .samples import normalize_key, parse_meta
+
+    terms = query.casefold().split()
+    wanted = normalize_key(key) if key and key.strip() else None
+    matches = []
+    for path, root, source in _audio(sample_roots()):
+        relative = str(path.relative_to(root)).casefold()
+        if any(term not in relative for term in terms):
+            continue
+        meta = parse_meta(str(path))
+        if bpm is not None and (meta["bpm"] is None or abs(meta["bpm"] - bpm) > tolerance):
+            continue
+        if wanted and meta["key"] != wanted:
+            continue
+        if loop is not None and bool(meta["is_loop"]) != loop:
+            continue
+        matches.append({"path": str(path), "name": path.name, "source": source,
+                        "bpm": meta["bpm"], "key": meta["key"], "loop": bool(meta["is_loop"])})
+    matches.sort(key=lambda row: (row["name"].casefold(), row["path"]))
+    return {"total": len(matches), "results": matches[offset:offset + limit],
+            "offset": offset, "metadata_source": "filename hints", "scope": "local_only"}
 
 
 def _ts(line: str) -> datetime | None:
@@ -91,21 +161,21 @@ def status() -> dict[str, Any]:
         "onboarding_completed": (state / "ableton_live_integration_onboarding_completed").exists(),
         "splice_desktop_app_folder": (Path.home() / "Documents" / "Splice").is_dir(),
     }
-    logs = _scan_logs(base / "logs") if (base / "logs").is_dir() else {}
-    downloaded = 0
-    for root, _label in sample_roots():
-        for _dirpath, _dirs, files in os.walk(root):
-            downloaded += sum(1 for f in files if os.path.splitext(f)[1].lower() in AUDIO_EXT)
-    res["downloaded_samples_on_disk"] = downloaded
-    res["sample_folders"] = [r for r, _ in sample_roots()]
+    logs = _scan_logs(base / "logs") if os.getenv("SPLICE_ACTIVITY_HINTS") == "1" else {}
+    roots = sample_roots()
+    res["live_samples_parent"] = str(live_destination())
+    res["downloaded_samples_on_disk"] = sum(1 for _ in _audio(roots))
+    res["sample_folders"] = [r for r, _ in roots]
 
     now = datetime.now()
     signed = logs.get("signed_in_last_seen")
     dl_last = logs.get("premium_download_last")
     if not res["integration_installed"]:
-        sub, why = "unavailable", "Splice integration is not installed in this Live"
+        sub, why = "unavailable", "Splice plugin not found in the checked locations"
+    elif os.getenv("SPLICE_ACTIVITY_HINTS") != "1":
+        sub, why = "unknown", "local log inspection disabled"
     elif signed is None:
-        sub, why = "not_signed_in", "no signed-in Splice user in the integration log"
+        sub, why = "unknown", "no sign-in evidence in the available logs"
     elif dl_last is not None and now - dl_last < timedelta(days=35):
         sub, why = "likely_active", f"premium sample downloads succeeded, last on {dl_last:%Y-%m-%d}"
     elif dl_last is not None:
@@ -114,7 +184,7 @@ def status() -> dict[str, Any]:
         sub, why = "signed_in_plan_unknown", "signed in; no premium download recorded yet"
     res["subscription"] = {
         "status": sub, "evidence": why, "authoritative": False,
-        "note": "Inferred from local logs; Splice offers no public account API. Check the Splice panel "
+        "note": "Inferred from local logs. Check the Splice panel "
                 "in Live's browser for the exact plan and credits.",
     }
     res["activity"] = {k: (v.isoformat(sep=" ") if isinstance(v, datetime) else v) for k, v in logs.items()}

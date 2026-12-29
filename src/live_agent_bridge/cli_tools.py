@@ -141,10 +141,13 @@ async def invoke(mcp, catalog, request, *, write, session):
         return error("execution_failed", exc, **context)
 
 
-async def run(args):
-    from . import server, server_m4l
+async def run(args, mcp=None):
+    clients = ()
+    if mcp is None:
+        from . import server, server_m4l
 
-    mcp = server.mcp
+        mcp = server.mcp
+        clients = (server_m4l, server)
     catalog = {tool.name: tool for tool in await mcp.list_tools()}
     if args.cmd == "list":
         emit(ok=True, version=__version__, count=len(catalog), result=sorted(catalog))
@@ -172,7 +175,7 @@ async def run(args):
     except UsageError as exc:
         return error("invalid_request", exc)
     finally:
-        for module in (server_m4l, server):
+        for module in clients:
             if module._client is not None:
                 await module._client.close()
                 module._client = None

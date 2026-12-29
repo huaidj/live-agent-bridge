@@ -13,6 +13,8 @@ flowchart LR
     D --> E
 ```
 
+v1.1.0 提供 MCP、CLI 和 [Agent Skill](.agents/skills/huaidj-live-agent-bridge/SKILL.md)。只查本機 Splice 取樣時可使用 `splice-in-live`。完整跨平台指引見[簡體中文](README.zh-CN.md)或[英文](README.md)。
+
 ## 可以做什麼
 
 - **創作與編曲。** 建立軌道、場景和片段，寫入 MIDI 音符、和弦或鼓組節奏，再將片段放進編曲時間軸。
@@ -38,15 +40,15 @@ flowchart LR
 
 兩套 API 開放的成員各有差異。Max for Live 可用的功能取決於裝置和 Live 版本。需要 LiveAPI 通道時，請參照[選用裝置安裝指南](companion/README.md)。
 
-## 在 Windows 從原始碼安裝 v1.0.0
+## 在 Windows 從原始碼安裝 v1.1.0
 
-需要 Python 3.11 或更新版本，以及 Ableton Live 12。本版實機驗證環境為 **Windows 上的 Ableton Live 12.4.16 Suite**。選用裝置需要 Max for Live。
+需要 Python 3.11 或更新版本，以及 Ableton Live 12。先前版本的實機驗證環境為 **Windows 上的 Ableton Live 12.4.16 Suite**。選用裝置需要 Max for Live。
 
 ```powershell
-git clone --branch v1.0.0 --depth 1 https://github.com/huaidj/live-agent-bridge.git
+git clone --branch v1.1.0 --depth 1 https://github.com/huaidj/live-agent-bridge.git
 Set-Location live-agent-bridge
 py -3.11 -m venv .venv
-& .\.venv\Scripts\python.exe -m pip install -e '.[audio]'
+& .\.venv\Scripts\python.exe -m pip install '.[audio]'
 & .\.venv\Scripts\live-agent-bridge.exe install --no-reload
 ```
 

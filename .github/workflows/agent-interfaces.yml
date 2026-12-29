@@ -17,7 +17,7 @@ jobs:
           - {os: ubuntu-24.04, arch: x64}
           - {os: windows-2025, arch: x64}
           - {os: macos-15-intel, arch: x64}
-          - {os: macos-15, arch: arm64}
+          - {os: macos-26, arch: arm64}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     env:
@@ -35,6 +35,8 @@ jobs:
         with:
           python-version: '3.12'
           architecture: ${{ matrix.arch }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
       - name: Build and install wheel
         shell: bash
         run: |
@@ -44,6 +46,7 @@ jobs:
       - name: Check installed Skill, CLI, stdio MCP and device staging
         run: |
           python scripts/agent.py --check
+          python scripts/agent.py --splice --check
           python -m pytest -q tests/test_agent_interfaces.py
       - name: Run offline regression suite
         run: python -m pytest -q --ignore=tests/test_agent_interfaces.py

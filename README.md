@@ -1,78 +1,65 @@
-# live-agent-bridge
+# Live Agent Bridge
 
-English · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [Latest release](https://github.com/huaidj/live-agent-bridge/releases/latest)
+**English** · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [Download v1.1.0](https://github.com/huaidj/live-agent-bridge/releases/tag/v1.1.0) · [Tool reference](docs/TOOLS.md)
 
-**Connect an MCP-capable agent to the Ableton Live Set on your computer.** The agent can read tracks, clips, devices, and transport from the current Set. It can make targeted edits and read back what Live applied, which makes it useful for work that would otherwise take repeated clicks across the Set.
+Inspect a Live Set from an agent or terminal. Read tracks and devices, preview a Max for Live change, or find a local Splice kick at the tempo of your project. The MCP server, JSON CLI and Agent Skills share one tool registry.
 
-```mermaid
-flowchart LR
-    A["Agent / 助手"] --> B["Local MCP / 本机服务"]
-    B --> C["Remote Script / 控制面"]
-    B -.-> D["Max for Live / 可选"]
-    C --> E["Live Set / 工程"]
-    D --> E
+| Choose a profile | Tools | Start with |
+| --- | ---: | --- |
+| [Live Agent Bridge](.agents/skills/huaidj-live-agent-bridge/SKILL.md) | 85 | Live session, MIDI, mixing, plug-ins, Max for Live and local Splice files |
+| [Splice in Live](.agents/skills/huaidj-splice-in-live/SKILL.md) | 2 | Read-only local installation status and sample search |
+
+The full server includes both Splice tools. Register one profile per host to avoid duplicate tools.
+
+## Try it with Live closed
+
+Use Git and Python 3.11 or later. On macOS or Linux run `python3 -m venv .venv` and `source .venv/bin/activate` after cloning. On Windows PowerShell use `py -3.12 -m venv .venv` and `.\.venv\Scripts\Activate.ps1`.
+
+```sh
+git clone --branch v1.1.0 --depth 1 https://github.com/huaidj/live-agent-bridge.git
+cd live-agent-bridge
+# Create and activate the environment here.
+python -m pip install .
+live-agent-bridge call lom_catalog --args '{"query":"tempo"}'
+python scripts/agent.py
 ```
 
-## What you can do
+The query returns matching Live Object Model members. The final command prints the absolute MCP command and arguments for your host. Use `python scripts/agent.py --splice` for the small profile. Reload the host after registration. The full example defers sample indexing until needed.
 
-- **Compose and arrange.** Create tracks, scenes, and clips. Write MIDI notes, chords, or drum patterns, then place clips in Arrangement.
-- **Work with devices.** Load native devices and inspect or change parameters that Live exposes, including configured third-party plug-in parameters. Related edits can be grouped with `batch`.
-- **Use local sounds.** Search your local sample library, load sounds into Simpler or Drum Rack, and analyze WAV files. Reference-song analysis needs a configured local CLAP model.
+Hosts with project Skill discovery read `.agents/skills`. To install a copy into Codex, run `python scripts/agent.py --skills-dir ~/.codex/skills`, adding `--splice` for the small profile. Existing Skill folders are preserved. [Setup prompts for agents](docs/AGENT-SETUP.md)
 
-Once your agent is connected, try one of these requests.
+## Find local Splice samples
 
-> Add a two-bar drum pattern on a new MIDI track. Keep playback stopped and read back the notes.
-
-> Find three local percussion one-shots and build a Drum Rack on a new track.
-
-> Inspect the filter on my Bass track. Show me its exposed cutoff before changing it to 850 Hz, then read it back.
-
-See the [tool reference](docs/TOOLS.md) for tool names, features, and limits.
-
-## Two ways into Live
-
-| Backend | What it does |
-| --- | --- |
-| **AgentBridge Remote Script** | The default backend uses Live's Python API for sessions, MIDI, arrangement, devices, and routing. The MCP server supports stdio and local HTTP. |
-| **Max for Live LiveAPI** | The optional companion provides an independent path through `m4l_bridge`. It can read and observe exposed members and preview supported writes and calls. Pass `write=true` to make a change. The client checks the resolved object identity. |
-
-The two APIs expose different members. Max for Live capabilities depend on the device and Live version. [Install the optional companion](companion/README.md) if you need the LiveAPI path.
-
-## Install v1.0.0 from source on Windows
-
-You need Python 3.11 or newer and Ableton Live 12. The release was verified on **Windows with Ableton Live 12.4.16 Suite**. The optional companion requires Max for Live.
-
-```powershell
-git clone --branch v1.0.0 --depth 1 https://github.com/huaidj/live-agent-bridge.git
-Set-Location live-agent-bridge
-py -3.11 -m venv .venv
-& .\.venv\Scripts\python.exe -m pip install -e '.[audio]'
-& .\.venv\Scripts\live-agent-bridge.exe install --no-reload
+```sh
+splice-in-live call splice_status
+splice-in-live call splice_search --args '{"query":"kick","bpm":124,"limit":5}'
 ```
 
-1. In Live, go to **Settings → Link, Tempo & MIDI → Control Surface** and select **AgentBridge**. Set Input and Output to **None**. If the surface is missing after the first installation, reopen Live.
-2. With Live running, verify the connection.
+Search uses folder and filename hints. It checks dedicated Splice folders, including the integration's Download directory and Splice subfolders of the Live sample destination. For a custom or flat library set `SPLICE_SAMPLE_DIRS` to the exact Splice directories, separated by `:` on macOS/Linux or `;` on Windows. This overrides automatic discovery. Mixed sample folders cannot reliably establish which files came from Splice.
 
-   ```powershell
-   & .\.venv\Scripts\live-agent-bridge.exe doctor
-   ```
+The local profile does not sign in, download sounds, spend credits or control the embedded panel. Activity log hints are opt-in with `SPLICE_ACTIVITY_HINTS=1`. For online search, connect the [official Splice MCP](https://support.splice.com/en/articles/14442749-getting-started-with-the-splice-mcp-server-beta) separately. Review credit costs before downloading.
 
-3. [Copy the agent setup prompt](docs/AGENT-SETUP.md) into the MCP-capable client you use with Live.
+## Connect Live or Max for Live
 
-## Verification and speed
+On Windows or macOS (Intel or Apple silicon), use a disposable Set. The local endpoints have no built-in authentication. Keep them on loopback and allow trusted clients only.
 
-On the recorded Windows test fixture, a warm MCP session read had a **21 ms p50** and a batch of 100 property reads had a **22 ms p50**. An M4L song read had a **16 ms p50**. The run also recorded a 3.84-second outlier on the cached MCP path. See the [verification report](docs/VERIFICATION.md) for p95, sample counts, and the direct-connection follow-up.
+1. **Live** · Run `live-agent-bridge install --no-reload`. Select **AgentBridge** in an unused Control Surface row with input and output set to None. Check `live-agent-bridge doctor` and `live-agent-bridge call get_session --args '{"fresh":true}'`. The Remote Script uses port 9890.
+2. **Max for Live** · Run `live-agent-bridge install-max`. Load one [LOM API Bridge](companion/README.md) MIDI effect into the test Set. Call `live-agent-bridge call m4l_bridge --args '{"action":"status"}'` and check both `connected` and `readiness.bootstrap.runtime_ready`. The device uses port 9878. A different installed version is preserved. Use `--destination` for a separate copy.
+3. **Custom library** · Set `ABLETON_USER_LIBRARY` to the User Library folder for setup and runtime. Save your work before any required Live restart.
 
-The [acceptance guide](docs/ACCEPTANCE.md) explains how to repeat offline checks, real Live tests, and optional M4L tests on a disposable Set.
+## CLI and write safeguards
 
-## Local access
+Use `list`, `describe TOOL` and `call TOOL --stdin` for discovery, JSON Schema and UTF-8 input. The `session` command takes one JSON object per line, keeps subscriptions alive and stops on the first error.
 
-The bridge connects to Live on loopback. Local analysis and library indexing work with files on your machine. Keep the endpoints on loopback and connect only trusted clients. The bridge has no built-in authentication, and a connected client can issue edits and request local audio files.
+```jsonl
+{"id":1,"tool":"get_session","arguments":{"fresh":true}}
+{"id":2,"tool":"m4l_bridge","arguments":{"action":"get","path":"live_set","object_type":"Song","member":"tempo"}}
+```
 
-[MIT license](LICENSE)
+CLI changes require `--write`. M4L set and call operations preview by default and also require `"write":true` to apply. Verify the exact target before editing and read it back afterwards. An interrupted command may have succeeded. Never automatically repeat an uncertain write.
 
-## Local Live sample conversion
+## Development and testing
 
-For licensed Factory Pack AIFC samples tagged `able`, install the audio extra and connect the Remote Script. Open a disposable, stopped, empty untitled set with no other work in progress. Run `python scripts/cache_live_aifc.py "path/to/sample.aif"` from the checkout. Multiple paths are supported. Leave Live idle until the command finishes.
+Install `python -m pip install ".[dev,audio]"` for development. Run `python -m pytest -q`. After tool changes reinstall the package, then run `python scripts/agent.py --sync` and `python scripts/agent.py --splice --sync` to refresh the Skill indexes.
 
-Live creates a temporary audio track and crops each unwarped sample to its entire length. The script checks frame count, rate, channel count and bit depth before caching PCM under `live-pcm` in the bridge data directory. Use the same `AGENT_BRIDGE_DATA_DIR` for conversion and analysis. Signal, semantic and reference analysis reuse the local cache by source SHA-256. The script removes its track. Live retains temporary crop files and undo history. Discard the disposable set after conversion. Keep the cache private.
+The [cloud development container](.devcontainer/devcontainer.json) and [four-platform checks](.github/workflows/agent-interfaces.yml) test packaging, real MCP stdio, CLI and simulated devices. Linux supports offline and agent workflows. Native Live verification requires a Live computer. See [previous Windows measurements](docs/VERIFICATION.md), [acceptance steps](docs/ACCEPTANCE.md) and the [MIT license](LICENSE).

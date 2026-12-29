@@ -21,7 +21,7 @@ from mcp.server.fastmcp.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field
 
-from . import music
+from . import music, splice_tools
 from .client import LiveClient, LiveError
 from .samples import SampleIndex
 from .taste.tools import INSTRUCTIONS as TASTE_INSTRUCTIONS
@@ -716,14 +716,7 @@ async def load_sample(
                       start_time=start_time, pad_note=pad_note, hint=hint, replace_instrument=replace_instrument)
 
 
-@mcp.tool(annotations=RO)
-async def splice_status() -> dict:
-    """Splice-in-Live status from local files: integration installed, signed in, recent premium
-    downloads, inferred subscription status (with evidence; not authoritative), and how many
-    Splice-downloaded samples are on disk. Downloaded Splice samples are searchable with
-    sample_search(tags=['splice']) and loadable with load_sample / load_drum_kit."""
-    from . import splice
-    return await asyncio.to_thread(splice.status)
+splice_tools.register(mcp)
 
 
 @mcp.tool(annotations=RO)

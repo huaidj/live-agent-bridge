@@ -209,7 +209,7 @@ async def test_unreachable_and_timeout_are_explicit(device):
 
 async def test_mcp_tool_status_get_and_write_flag(device, monkeypatch, tmp_path):
     monkeypatch.setenv("ABLETON_MAX_PORT", str(device.port))
-    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.setenv("ABLETON_USER_LIBRARY", str(tmp_path))
     from live_agent_bridge import server_m4l
     monkeypatch.setattr(server_m4l, "_client", None)
     async with create_connected_server_and_client_session(server.mcp._mcp_server) as s:
