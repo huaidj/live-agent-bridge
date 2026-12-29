@@ -10,7 +10,7 @@ Everything is feature-detected (``hasattr``) so one script works across Live
 import json
 import os
 
-from .lom import _same
+from .lom import _same, require_piano
 from .ops import OpError, _live, clip_of, device_of, op, param_info, set_param, track_of, velocity_on
 
 
@@ -70,6 +70,10 @@ def clip_edit(ctx, action, clip=None, track=None, slot=None, grid=None, amount=1
     select_all | deselect_all | select_notes | selected_notes | all_notes | move_playing_pos | scrub |
     stop_scrub | fire_button | set_grid | show_loop | show_envelope | hide_envelope | stop"""
     c = clip_of(ctx, clip, track, slot)
+    if (action in ("duplicate_notes", "select_all", "deselect_all", "select_notes",
+                   "selected_notes", "all_notes") or
+            (action in ("quantize", "quantize_pitch", "duplicate_region") and not c.is_audio_clip)):
+        require_piano(c, ctx.live_version)
     view = getattr(c, "view", None)
 
     def notes_out(notes):
