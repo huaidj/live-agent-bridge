@@ -79,8 +79,8 @@ function paint() {
     rect(28, 13, 2, 13, muted);
     rect(18, 16, 2, 8, muted);
     rect(23, 16, 2, 8, muted);
-    text("LOM Bridge", 38, 24, 14, paper, true);
-    text("LOCAL ONLY", 157, 23, 10, muted, true);
+    text("HuaiDJ LOM Bridge", 37, 24, 12, paper, true);
+    text("LOCAL ONLY", 161, 23, 10, muted, true);
     rect(13, 35, 210, 1, divider);
     dot(19, 55, 5, accent);
     text(label, 34, 62, 21, accent, true);

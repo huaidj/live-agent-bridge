@@ -1,4 +1,4 @@
-# live-agent-bridge
+# HuaiDJ Live Agent Bridge
 
 [English](README.md) · [简体中文](README.zh-CN.md) · 繁體中文 · [最新版本](https://github.com/huaidj/live-agent-bridge/releases/latest)
 

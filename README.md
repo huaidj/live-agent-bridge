@@ -1,4 +1,4 @@
-# Live Agent Bridge
+# HuaiDJ Live Agent Bridge
 
 **English** · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [Download v1.1.0](https://github.com/huaidj/live-agent-bridge/releases/tag/v1.1.0) · [Tool reference](docs/TOOLS.md)
 

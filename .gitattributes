@@ -5,3 +5,6 @@
 *.json text eol=lf
 # Keep the original CRLF sources intact for the installed script and co-host.
 *.py whitespace=cr-at-eol
+# Preserve the exact companion payload when staging on different checkout platforms.
+"companion/LOM API Bridge/lom_schema.json" -text !eol
+"companion/LOM API Bridge/LICENSE" -text

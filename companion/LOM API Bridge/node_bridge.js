@@ -157,7 +157,10 @@ try { maxApi = require("max-api"); } catch (error) {
 }
 if (maxApi) {
     let listening = 0, ready = false, clients = 0, failure = "", last = "";
+    let closing;
     function panel(heartbeat = false) {
+        // A deferred bridge_ready or client-count event can outlive closebang.
+        if (closing) return;
         const current = failure || (listening && ready ? "ready" : "starting");
         const key = [current, listening, clients].join(" ");
         if (heartbeat || key !== last) {
@@ -183,12 +186,18 @@ if (maxApi) {
     const timer = setInterval(() => panel(true), 3000);
     timer.unref();
     const shutdown = () => {
-        clearInterval(timer); failure = "offline"; panel();
-        return bridge.close();
+        if (!closing) {
+            clearInterval(timer);
+            failure = "offline";
+            panel();
+            closing = bridge.close();
+        }
+        return closing;
     };
     maxApi.addHandler("shutdown", shutdown);
     const port = process.env.ABLETON_MAX_PORT === undefined ? 9878 : Number(process.env.ABLETON_MAX_PORT);
     bridge.listen(port).then(address => {
+        if (closing) return;
         listening = address.port; panel();
         return maxApi.outlet("request_readiness");
     }).catch(error => {

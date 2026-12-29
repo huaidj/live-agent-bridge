@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const net = require("node:net");
+const readline = require("node:readline");
 const {once} = require("node:events");
 const {setTimeout: delay} = require("node:timers/promises");
 const {test} = require("node:test");
@@ -44,6 +45,13 @@ test("one presentation object, one listener, direct MIDI and unchanged deferred 
     assert.equal(p.devicewidth, 236);
     const boxes = p.boxes.map(b => b.box);
     assert.deepEqual(boxes.filter(b => b.presentation).map(b => b.id), ["panel"]);
+    const objects = Object.fromEntries(boxes.map(b => [b.id, b.text]));
+    assert.equal(objects["midi-in"], "midiin");
+    assert.equal(objects["midi-out"], "midiout");
+    assert.equal(objects["ui-route"], "route panel");
+    assert.equal(objects["ui-state"], "prepend state");
+    assert.equal(objects["ready-defer"], "deferlow");
+    assert.equal(objects["request-defer"], "deferlow");
     const panel = boxes.find(b => b.id === "panel");
     assert.equal(panel.filename, "bridge_panel.js");
     assert.deepEqual(panel.presentation_rect, [0, 0, 236, 158]);
@@ -64,6 +72,7 @@ test("view-only disclosure, no invented port or stale count, and recovery", () =
     assert.equal(ui.outlets, 0);
     assert.equal(ui.timeout.ms, 8000);
     assert(ui.render().includes("Starting"));
+    assert(ui.render().includes("HuaiDJ LOM Bridge"));
     ui.timeout.fire();
     assert(ui.render().includes("Offline"));
     ui.state("ready", 65535, 8);
@@ -94,7 +103,7 @@ async function until(condition) {
     assert.fail("Missing panel state");
 }
 
-function fixture(port) {
+function fixture(port, timers = {setInterval, clearInterval}) {
     const ui = display(), handlers = {};
     let schema = "";
     const max = {
@@ -112,12 +121,15 @@ function fixture(port) {
         outlet: (action, ...args) => {
             if (action === "panel") ui.state(...args);
             else if (action === "request_readiness") max.request_readiness();
-            else throw Error("Unexpected Max action " + action);
+            else if (action === "request") {
+                assert.equal(JSON.parse(args[1]).op, "readiness");
+                max.request(...args);
+            } else throw Error("Unexpected Max action " + action);
         }
     };
     vm.runInNewContext(read("node_bridge.js"), {
         require: name => name === "max-api" ? api : require(name),
-        __dirname: dir, module: {}, Buffer, setInterval, clearInterval, setTimeout, clearTimeout,
+        __dirname: dir, module: {}, Buffer, ...timers, setTimeout, clearTimeout,
         process: {env: {ABLETON_MAX_PORT: String(port)}, once() {}}
     });
     return {ui, max, restore: () => { schema = read("lom_schema.json"); }, close: handlers.shutdown};
@@ -129,6 +141,7 @@ test("real Node loopback, Max bootstrap failure/recovery, sockets and port colli
     const ui = f.ui;
     await until(() => ui.port > 0);
     assert(ui.render().includes("Starting"));
+    assert(ui.render().includes("HuaiDJ LOM Bridge"));
     f.max.ready(); // Max File is unavailable in this fixture until restore().
     assert(ui.render("error").includes("Setup error"));
     f.restore();
@@ -169,4 +182,68 @@ test("capabilities reflect current, missing and stale LiveAPI.info without nativ
     assert.equal(feature().exposed, null);
     info = "";
     assert.equal(feature().exposed, null);
+});
+
+test("heartbeat renews the watchdog, TCP reconnects, shutdown wins over late Max callbacks", async t => {
+    // Drive the actual Node interval callback and Max Task deterministically.
+    let tick, timer, cancelled = false;
+    const f = fixture(0, {
+        setInterval(fn, ms) {
+            assert.equal(ms, 3000);
+            tick = fn;
+            timer = {unref() {}};
+            return timer;
+        },
+        clearInterval(handle) { assert.equal(handle, timer); cancelled = true; }
+    });
+    let closed = false;
+    t.after(() => { if (!closed) return f.close(); });
+    const ui = f.ui;
+    await until(() => ui.port > 0);
+    const port = ui.port;
+    f.restore();
+    f.max.ready();
+    assert.equal(ui.mode, "ready");
+    ui.onclick(8, 140);
+    assert(ui.expanded);
+    for (const id of ["first", "reconnected"]) {
+        const socket = net.connect(port, "127.0.0.1");
+        t.after(() => socket.destroy());
+        await once(socket, "connect");
+        await until(() => ui.clients === 1);
+        const lines = readline.createInterface({input: socket});
+        const reply = once(lines, "line", {signal: AbortSignal.timeout(2500)});
+        socket.write(JSON.stringify({id, request: {op: "readiness"}}) + "\n");
+        const frame = JSON.parse((await reply)[0]);
+        lines.close();
+        assert.equal(frame.id, id);
+        assert.equal(frame.result.bootstrap.native_ready, true);
+        assert.equal(frame.result.bootstrap.runtime_ready, true);
+        assert.equal(frame.result.bootstrap.bootstrap_error, null);
+        assert.equal(ui.timeout.ms, 8000);
+        ui.timeout.ms = 5000;
+        tick();
+        assert.equal(ui.timeout.ms, 8000);
+        ui.timeout.fire();
+        assert.equal(ui.mode, "offline");
+        assert.equal(ui.port, 0);
+        assert(ui.render().includes("Unknown"));
+        tick();
+        assert.equal(ui.port, port);
+        assert(ui.render().includes("Connected"));
+        assert(ui.expanded);
+        socket.destroy();
+        await until(() => ui.clients === 0);
+        assert(ui.render().includes("Ready"));
+        assert(ui.render().includes("Waiting for a local client"));
+    }
+    ui.onclick(235, 157);
+    assert(!ui.expanded);
+    await f.close();
+    closed = true;
+    assert(cancelled);
+    assert.equal(ui.mode, "offline");
+    f.max.request_readiness(); // Max delivery can lag behind closebang.
+    assert.equal(ui.mode, "offline");
+    assert.equal(ui.port, 0);
 });

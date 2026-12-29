@@ -1,4 +1,4 @@
-# LOM API Bridge for Max for Live
+# HuaiDJ LOM API Bridge for Max for Live
 
 The device uses Max for Live's LiveAPI and Node for Max to serve a loopback connection on TCP port `9878`. The Python Remote Script uses a separate connection.
 

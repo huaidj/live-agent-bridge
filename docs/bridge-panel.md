@@ -1,4 +1,4 @@
-# LOM API Bridge · Presentation
+# HuaiDJ LOM API Bridge · Presentation
 
 The 236 × 158 device view uses one Max `jsui` object. Open **Diagnostics** in the bottom strip to inspect the local listener and client count. Click the strip again to return. This changes only the view. The panel has no outlets, LiveAPI access, networking or parameter mappings.
 

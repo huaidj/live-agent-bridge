@@ -1,0 +1,12 @@
+{
+  "candidate": "1.1.1.dev13+panel.2",
+  "sha256": {
+    "LICENSE": "dbe6add8b6636c0b7e351f720c0ccd3274833903cadbbed4a1b6f640ac5523d8",
+    "LOM_API_Bridge.amxd": "b2ca1e1ecc3dde58e306d35d8348780cdf3aea1d33fdd361ecccfd70f839702e",
+    "LOM_API_Bridge.maxpat": "322ce0e1cdbc2c821ef7b09f3ed102c6497b1935f682c0e4d94c449b827c9836",
+    "bridge_panel.js": "88a7e1be8866768bb5f3303d40ec731818bb6380e1291e358c559879ee566534",
+    "lom_schema.json": "2afc3f8d6a80969b0b7930d6ed0f88c6b1385c34c4324ce231daf84ed3e103c0",
+    "max_lom_runtime.js": "075fa4b161975a4b4cacb6ae32cf8d9f363cda539bbdd20cc1e3d9c5c269401a",
+    "node_bridge.js": "3be203a472cfac07343037810792f5cff5c95c4436d746984823e0e8ab8ce707"
+  }
+}

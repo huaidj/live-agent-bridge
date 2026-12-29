@@ -3,7 +3,7 @@ name: huaidj-live-agent-bridge
 description: Connect to HuaiDJ AgentBridge and the Max for Live LOM API Bridge, inspect LiveAPI objects, preview M4L changes, observe properties and check Live session state. Use for live-agent-bridge, m4l_bridge, Max for Live 设备 and AgentBridge tasks.
 ---
 
-# Live Agent Bridge · Max for Live
+# HuaiDJ Live Agent Bridge · Max for Live
 
 Use the configured LiveAgentBridge tools or the checkout's `.venv/bin/live-agent-bridge` on macOS/Linux and `.venv\Scripts\live-agent-bridge.exe` on Windows. For a separate installation use the executable from the agent config.
 
