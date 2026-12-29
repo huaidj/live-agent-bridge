@@ -12,6 +12,9 @@ from .server import RW, mcp
 
 _client: m4l.M4LClient | None = None
 
+# Live 12.4.15 additions beyond the public 12.4.5 LOM snapshot.
+_CLIP_SCALE = frozenset({"root_note", "scale_name", "scale_mode", "scale_intervals"})
+
 
 def _get_client() -> m4l.M4LClient:
     global _client
@@ -78,6 +81,17 @@ async def _dispatch(client: m4l.M4LClient, action: str, path: str | None, object
         return await client.capabilities(path, object_type, member, offset or 0, limit or 100)
     if not member:
         raise ToolError("member is required")
+    if object_type == "Clip" and member in _CLIP_SCALE:
+        # Check the current target on every request. A schema entry alone is not a runtime capability.
+        probe = await client.capabilities(path, object_type, member)
+        if probe.get("status") != "ok":
+            return probe
+        members = probe.get("members")
+        item = members[0] if isinstance(members, list) and len(members) == 1 else None
+        if not isinstance(item, dict) or item.get("name") != member or item.get("exposed") is not True:
+            raise ToolError(f"unsupported: Clip.{member} was not confirmed by LiveAPI.info")
+        if not isinstance(item.get("access"), list) or action not in item["access"]:
+            raise ToolError(f"operation_not_permitted: Clip.{member} does not allow {action}")
     if action == "get":
         return await client.get(path, object_type, member, offset, limit)
     if action == "set":

@@ -28,3 +28,24 @@ From the repository root, run `node --test tests/bridge_panel.cjs` with Node 22 
 The source change does not rebuild the .amxd already tracked in the repository. Native save, freeze, MIDI transport and Device View are host acceptance steps.
 
 [Presentation Mode](https://docs.cycling74.com/userguide/m4l/live_userinterfaces/) · [Device templates](https://docs.cycling74.com/userguide/m4l/live_creatingdevices/) · [Freezing](https://docs.cycling74.com/userguide/m4l/live_freezing/)
+
+## Compatibility evidence · 2026-12-29
+
+| Reference or target | How it is used |
+| --- | --- |
+| [Cycling '74 LOM](https://docs.cycling74.com/apiref/lom/) | The reference identifies Live 12.4.5. The companion schema records the same snapshot. A class entry does not guarantee availability on an actual target. |
+| [Ableton Live 12 release notes](https://www.ableton.com/en/release-notes/live-12/) | The 12.4.15 section adds Clip root_note, scale_name, scale_mode and scale_intervals and updates Max to 9.1.5. The intended local baseline is Live 12.4.17 with bundled [Max 9.1.5](https://cycling74.com/releases/max/9.1.5). Confirm the running versions locally, including any external Max override. |
+| [LiveAPI](https://docs.cycling74.com/apiref/js/liveapi/) and [Presentation](https://docs.cycling74.com/userguide/m4l/live_userinterfaces/) | Current online guides, no host patch number assumed. Keep live.thisdevice and deferlow. The panel consumes only existing Node state messages. No LiveAPI access from the UI. |
+
+For the four later Clip members the MCP handler uses the existing capabilities operation for each request. It requires one matching member, positive exposure in current LiveAPI.info and documented access for that operation. Missing, conflicting or stale information can prevent a read even on a newer host. This is intentional. The preflight does not replace runtime identity checks. There is no new protocol operation. Other members retain existing behavior. Direct TCP clients bypass the MCP preflight. This is not a global read-only mode.
+
+For local acceptance, compare M4L status fields (connected, readiness.status, bootstrap.native_ready, bootstrap.runtime_ready and bootstrap_error) with the panel. If a blank Set contains no Clip, skip the Clip check. Never create one just to test a capability. Only on a separately authorized disposable fixture, query capabilities with the confirmed Clip path and member. Do not issue a read unless the member is exposed and permits get. No writes or playback are needed.
+
+### Optional native external research
+
+The JS and patcher path requires no C/C++ external. If a separate compiled external is eventually needed, these are reference revisions, not dependencies or a verified build pair.
+
+- [Cycling74/max-sdk at 15b6fe17eedc7c8a8b4ee249706d3aaf21e192fa](https://github.com/Cycling74/max-sdk/blob/15b6fe17eedc7c8a8b4ee249706d3aaf21e192fa/LICENSE.md)
+- [Cycling74/max-sdk-base at c03a2922a2a8ff149165a1e2ea134e9321d6e202](https://github.com/Cycling74/max-sdk-base/blob/c03a2922a2a8ff149165a1e2ea134e9321d6e202/LICENSE.md)
+
+Retain the applicable copyright and permission notices for SDK copies or substantial portions. Review each repository's LICENSE.md at the selected revision. No SDK files are redistributed here.

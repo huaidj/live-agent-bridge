@@ -153,3 +153,20 @@ test("real Node loopback, Max bootstrap failure/recovery, sockets and port colli
     assert(ui.render().includes("Waiting for a local client"));
     assert(ui.render().includes("Ready"));
 });
+
+test("capabilities reflect current, missing and stale LiveAPI.info without native reads or writes", () => {
+    const schema = JSON.parse(read("lom_schema.json"));
+    const {createLomBridge} = require(path.join(dir, "max_lom_runtime.js"));
+    let info = "id 27\ntype Clip\nproperty scale_name symbol";
+    const engine = createLomBridge(schema, {makeAPI: (_, path) => ({id: 27, type: "Clip", path, info})});
+    const req = {op: "capabilities", path: "live_set tracks 0 clip_slots 0 clip",
+        object_type: "Clip", member: "scale_name"};
+    const feature = () => engine.request(req).members[0];
+    assert.equal(feature().exposed, true);
+    info = "id 27\ntype Clip\nproperty name symbol";
+    assert.equal(feature().exposed, false);
+    info = "id 26\ntype Clip\nproperty scale_name symbol";
+    assert.equal(feature().exposed, null);
+    info = "";
+    assert.equal(feature().exposed, null);
+});
