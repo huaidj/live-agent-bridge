@@ -197,11 +197,17 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "install-max":
         from .companion import install_max
         try:
-            print(install_max(args.user_library, args.destination) / "LOM_API_Bridge.amxd")
-            return 0
+            path = install_max(args.user_library, args.destination) / "LOM_API_Bridge.amxd"
         except (OSError, ValueError) as exc:
             print(str(exc), file=sys.stderr)
             return 1
+        # An installation has already committed. A legacy pipe encoding must not
+        # turn a successful copy into an apparent failure or trigger a second copy.
+        try:
+            print(path)
+        except UnicodeEncodeError:
+            sys.stdout.buffer.write((str(path) + "\n").encode("utf-8"))
+        return 0
     if args.cmd in ("reference", "taste", "taste-serve", "samples"):
         from .taste.cli import run
         try:

@@ -111,3 +111,19 @@ def test_platform_library(monkeypatch):
     expected = "Music" if sys.platform == "darwin" else "Documents"
     assert paths.default_user_library().parts[-3:] == (expected, "Ableton", "User Library")
     assert os.path.isabs(m4l.device_folder())
+
+
+def test_install_max_unicode_path_on_legacy_pipe(tmp_path):
+    import subprocess
+
+    from mcp.client.stdio import get_default_environment
+
+    dest = tmp_path / "测试设备"
+    result = subprocess.run(
+        [sys.executable, "-m", "live_agent_bridge.cli", "install-max", "--destination", str(dest)],
+        env={**get_default_environment(), "PYTHONIOENCODING": "cp1252"},
+        cwd=tmp_path, timeout=30, capture_output=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.decode("utf-8").strip() == str(dest / "LOM_API_Bridge.amxd")
+    assert sorted(p.name for p in dest.iterdir()) == sorted(FILES)

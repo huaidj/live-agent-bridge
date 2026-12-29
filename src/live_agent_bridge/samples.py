@@ -475,16 +475,14 @@ def _walk(root: str):
 
 
 def normalize_key(key: str) -> str:
-    k = key.strip().replace(" ", "")
-    low = k.lower()
-    minor = low.endswith(("minor", "min")) or (low.endswith("m") and not low.endswith("maj"))
-    for suffix in ("minor", "major", "min", "maj", "m", "M"):
-        if k.endswith(suffix) and len(k) > len(suffix):
-            k = k[: -len(suffix)]
-            break
-    root = k[0].upper() + k[1:]
-    root = _FLATS.get(root, root)
-    return root + ("m" if minor else "")
+    text = key.strip().replace(" ", "").replace("♯", "#").replace("♭", "b")
+    match = re.fullmatch(r"([a-gA-G])([#b]?)((?i:major|maj|minor|min)|[mM])?", text)
+    if not match:
+        return text
+    note, accidental, quality = match.groups()
+    root = note.upper() + accidental
+    minor = quality == "m" or (quality or "").lower() in ("minor", "min")
+    return _FLATS.get(root, root) + ("m" if minor else "")
 
 
 def relative_key(key: str) -> str:
