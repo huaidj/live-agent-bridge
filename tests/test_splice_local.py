@@ -60,3 +60,14 @@ def test_live_download_parent_is_not_a_splice_library(monkeypatch, tmp_path):
     assert splice.live_destination() == custom
     assert search()["results"][0]["name"] == "bass.wav"
     assert search("snare")["total"] == 0
+
+
+def test_major_and_minor_stay_distinct(monkeypatch, tmp_path):
+    monkeypatch.setenv("SPLICE_SAMPLE_DIRS", str(tmp_path))
+    for name in ("kick_AM.wav", "hat_Am.wav", "bass_Fsharp_min.wav"):
+        (tmp_path / name).touch()
+    for label in ("AM", "A Major", "A MAJ", "a major"):
+        assert [row["name"] for row in search(key=label)["results"]] == ["kick_AM.wav"]
+    for label in ("Am", "A minor", "A MIN"):
+        assert [row["name"] for row in search(key=label)["results"]] == ["hat_Am.wav"]
+    assert search(key="F♯ Minor")["total"] == 1
