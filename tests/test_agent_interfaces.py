@@ -63,7 +63,7 @@ def test_packaged_interfaces(tmp_path):
     assert (tmp_path / "Remote Scripts/AgentBridge/__init__.py").is_file()
     run(cli, "install-max", "--user-library", str(tmp_path))
     folder = tmp_path / "Presets/MIDI Effects/LOM API Bridge"
-    for name in ("LOM_API_Bridge.amxd", "node_bridge.js", "lom_schema.json", "max_lom_runtime.js"):
+    for name in ("LOM_API_Bridge.amxd", "bridge_panel.js", "node_bridge.js", "lom_schema.json", "max_lom_runtime.js"):
         assert (folder / name).stat().st_size > 0
 
     sounds = tmp_path / "Splice downloads"

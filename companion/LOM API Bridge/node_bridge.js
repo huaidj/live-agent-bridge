@@ -14,6 +14,9 @@ function createServer(options) {
     const sockets = new Set();
     const ownerCounts = new Map();
     let shuttingDown = false;
+    function clientCount() {
+        if (options.onClients) options.onClients(sockets.size);
+    }
     let catalogue = options.schema || null;
     if (!catalogue) {
         try { catalogue = JSON.parse(fs.readFileSync(path.join(__dirname, "lom_schema.json"), "utf8")); }
@@ -69,6 +72,7 @@ function createServer(options) {
     const server = net.createServer(socket => {
         if (shuttingDown || sockets.size >= maxConnections) { socket.destroy(); return; }
         sockets.add(socket);
+        clientCount();
         socket.setNoDelay(true);
         socket.setTimeout(600000, () => socket.destroy());
         socket._lomOwners = new Set();
@@ -105,6 +109,7 @@ function createServer(options) {
         socket.on("error", () => {});
         socket.on("close", () => {
             sockets.delete(socket);
+            clientCount();
             for (const owner of socket._lomOwners) {
                 const remaining = (ownerCounts.get(owner) || 1) - 1;
                 if (remaining > 0) ownerCounts.set(owner, remaining);
@@ -151,15 +156,45 @@ try { maxApi = require("max-api"); } catch (error) {
     if (require.main === module) throw new Error("This script is hosted by Node for Max; max-api is provided by Max.");
 }
 if (maxApi) {
-    const bridge = createServer({sendToMax: (id, request) => maxApi.outlet("request", id, request)});
+    let listening = 0, ready = false, clients = 0, failure = "", last = "";
+    function panel(heartbeat = false) {
+        const current = failure || (listening && ready ? "ready" : "starting");
+        const key = [current, listening, clients].join(" ");
+        if (heartbeat || key !== last) {
+            last = key;
+            maxApi.outlet("panel", current, listening, clients);
+        }
+    }
+    const bridge = createServer({
+        sendToMax: (id, request) => maxApi.outlet("request", id, request),
+        onClients: count => { clients = count; panel(); }
+    });
     maxApi.addHandler("response", (id, result) => bridge.response(String(id), String(result)));
-    maxApi.addHandler("bridge_ready", () => maxApi.post("LOM API bridge ready (loopback only)."));
-    maxApi.addHandler("bridge_error", detail => maxApi.post("LOM API bridge is not ready: " + String(detail)));
+    maxApi.addHandler("bridge_ready", () => {
+        ready = true;
+        if (listening) failure = "";
+        panel();
+    });
+    maxApi.addHandler("bridge_error", detail => {
+        ready = false; failure = "error"; panel();
+        maxApi.post("LOM API bridge is not ready: " + String(detail));
+    });
     maxApi.addHandler("bridge_state", () => {}); // Detailed bootstrap state is available through request op=readiness.
-    maxApi.addHandler("shutdown", () => bridge.close());
+    const timer = setInterval(() => panel(true), 3000);
+    timer.unref();
+    const shutdown = () => {
+        clearInterval(timer); failure = "offline"; panel();
+        return bridge.close();
+    };
+    maxApi.addHandler("shutdown", shutdown);
     const port = process.env.ABLETON_MAX_PORT === undefined ? 9878 : Number(process.env.ABLETON_MAX_PORT);
-    bridge.listen(port).then(() => maxApi.outlet("request_readiness"))
-        .catch(error => maxApi.post("LOM API listener failed: " + String(error)));
-    process.once("SIGTERM", () => bridge.close());
-    process.once("SIGINT", () => bridge.close());
+    bridge.listen(port).then(address => {
+        listening = address.port; panel();
+        return maxApi.outlet("request_readiness");
+    }).catch(error => {
+        failure = error.code === "EADDRINUSE" ? "busy" : "error"; panel();
+        maxApi.post("LOM API listener failed: " + String(error));
+    });
+    process.once("SIGTERM", shutdown);
+    process.once("SIGINT", shutdown);
 }

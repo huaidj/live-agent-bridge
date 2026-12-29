@@ -44,7 +44,7 @@ def device_folder() -> Path:
 def install_status() -> dict:
     folder = device_folder()
     files = {name: (folder / name).is_file() for name in
-             ("LOM_API_Bridge.amxd", "max_lom_runtime.js", "node_bridge.js", "lom_schema.json")}
+             ("LOM_API_Bridge.amxd", "max_lom_runtime.js", "node_bridge.js", "bridge_panel.js", "lom_schema.json")}
     return {"folder": str(folder), "files": files, "installed": all(files.values())}
 
 

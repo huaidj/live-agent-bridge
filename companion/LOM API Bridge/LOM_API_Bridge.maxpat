@@ -12,10 +12,17 @@
     "rect": [
       80,
       80,
-      700,
+      905,
       390
     ],
-    "openinpresentation": 0,
+    "openinpresentation": 1,
+    "devicewidth": 236.0,
+    "bgcolor": [
+      0.102,
+      0.114,
+      0.125,
+      1.0
+    ],
     "default_fontsize": 12.0,
     "default_fontface": 0,
     "default_fontname": "Arial",
@@ -157,6 +164,56 @@
       },
       {
         "box": {
+          "id": "ui-route",
+          "maxclass": "newobj",
+          "text": "route panel",
+          "patching_rect": [
+            384,
+            125,
+            88,
+            22
+          ]
+        }
+      },
+      {
+        "box": {
+          "id": "ui-state",
+          "maxclass": "newobj",
+          "text": "prepend state",
+          "patching_rect": [
+            480,
+            166,
+            98,
+            22
+          ]
+        }
+      },
+      {
+        "box": {
+          "id": "panel",
+          "maxclass": "jsui",
+          "filename": "bridge_panel.js",
+          "numinlets": 1,
+          "numoutlets": 0,
+          "parameter_enable": 0,
+          "patching_rect": [
+            648,
+            86,
+            236,
+            158
+          ],
+          "presentation": 1,
+          "presentation_rect": [
+            0,
+            0,
+            236,
+            158
+          ],
+          "annotation": "Max status, local port and client count. MIDI passes through."
+        }
+      },
+      {
+        "box": {
           "id": "close",
           "maxclass": "newobj",
           "text": "closebang",
@@ -238,6 +295,42 @@
             0
           ],
           "destination": [
+            "ui-route",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "ui-route",
+            0
+          ],
+          "destination": [
+            "ui-state",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "ui-state",
+            0
+          ],
+          "destination": [
+            "panel",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "ui-route",
+            1
+          ],
+          "destination": [
             "request-defer",
             0
           ]
@@ -295,6 +388,11 @@
     "dependency_cache": [
       {
         "name": "max_lom_runtime.js",
+        "type": "TEXT",
+        "implicit": 1
+      },
+      {
+        "name": "bridge_panel.js",
         "type": "TEXT",
         "implicit": 1
       },

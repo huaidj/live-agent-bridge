@@ -5,6 +5,8 @@
 > **Live 13 preview on this branch** · The release links below point to the stable build. For this preview, run `uv venv --python 3.12` and `uv pip install .` from this checkout. Keep its Remote Script and Max files together in an isolated test library. Live 13 host testing is pending.
 >
 > Inspect `clip_kind` and `notes_supported` before editing. The [Live 13 notes](https://www.ableton.com/en/release-notes/live-13-beta/) document `midi_clip_type`. The provisional values 0 for piano roll and 1 for step sequencer follow a [community implementation](https://github.com/ahujasid/ableton-mcp/blob/main/MCP_Server/server.py). Step sequences and unknown types block note operations. Earlier hosts can use legacy MIDI when the property is absent. Preference discovery favors Live 13. Set `ABLETON_LIVE_MAJOR=12` to read only Live 12 preferences.
+>
+> The compact Max panel shows the listener port and client count. Keep all seven device files together. The panel still needs a Live host check.
 
 Inspect a Live Set from an agent or terminal. Read tracks and devices, preview a Max for Live change, or find a local Splice kick at the tempo of your project. The MCP server, JSON CLI and Agent Skills share one tool registry.
 
