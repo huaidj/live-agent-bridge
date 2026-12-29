@@ -1,0 +1,7 @@
+*.amxd binary
+*.js text eol=lf
+*.maxpat text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+# Keep the original CRLF sources intact for the installed script and co-host.
+*.py whitespace=cr-at-eol

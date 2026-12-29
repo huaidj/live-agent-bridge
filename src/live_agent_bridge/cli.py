@@ -12,17 +12,12 @@ import sys
 import time
 from pathlib import Path
 
+from . import __version__, cli_tools
 from .client import DEFAULT_HOST, DEFAULT_PORT, LiveClient, LiveError
+from .paths import default_user_library, latest_preference
 
 SCRIPT_NAME = "AgentBridge"
 SCRIPT_SRC = Path(__file__).parent / "remote_script" / SCRIPT_NAME
-
-
-def default_user_library() -> Path:
-    env = os.environ.get("ABLETON_USER_LIBRARY")
-    if env:
-        return Path(env)
-    return Path.home() / "Documents" / "Ableton" / "User Library"
 
 
 def _tree_hash(root: Path) -> str:
@@ -95,9 +90,7 @@ def cmd_install(args: argparse.Namespace) -> int:
 
 
 def _live_log() -> Path | None:
-    base = Path(os.environ.get("APPDATA", "")) / "Ableton"
-    logs = sorted(base.glob("Live */Preferences/Log.txt"), key=lambda p: p.stat().st_mtime, reverse=True)
-    return logs[0] if logs else None
+    return latest_preference("Log.txt")
 
 
 async def _doctor(host: str, port: int) -> int:
@@ -169,11 +162,19 @@ async def _bench(host: str, port: int, n: int) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(prog="live-agent-bridge", description="Ableton Live <-> AI agent MCP bridge")
+    argv = sys.argv[1:] if argv is None else argv
+    parser = cli_tools.ToolParser if any(arg in cli_tools.COMMANDS for arg in argv) else argparse.ArgumentParser
+    p = parser(prog="live-agent-bridge", description="Ableton Live <-> AI agent MCP bridge")
+    p.add_argument("--version", "-V", action="version", version=__version__)
     p.add_argument("--host", default=DEFAULT_HOST)
     p.add_argument("--port", type=int, default=DEFAULT_PORT)
     p.add_argument("--data-dir", help="shared local memory/cache directory, independent of the model")
     sub = p.add_subparsers(dest="cmd")
+    cli_tools.add_commands(sub)
+    device = sub.add_parser("install-max", help="Stage the Max device without replacing other versions")
+    paths = device.add_mutually_exclusive_group()
+    paths.add_argument("--user-library")
+    paths.add_argument("--destination")
     s = sub.add_parser("serve", help="run the MCP server (default)")
     s.add_argument("--transport", choices=["stdio", "streamable-http", "sse"], default="stdio")
     s.add_argument("--http-port", type=int, default=8765)
@@ -191,6 +192,16 @@ def main(argv: list[str] | None = None) -> int:
     os.environ["AGENT_BRIDGE_PORT"] = str(args.port)
     if args.data_dir:
         os.environ["AGENT_BRIDGE_DATA_DIR"] = args.data_dir
+    if args.cmd in cli_tools.COMMANDS:
+        return asyncio.run(cli_tools.run(args))
+    if args.cmd == "install-max":
+        from .companion import install_max
+        try:
+            print(install_max(args.user_library, args.destination) / "LOM_API_Bridge.amxd")
+            return 0
+        except (OSError, ValueError) as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
     if args.cmd in ("reference", "taste", "taste-serve", "samples"):
         from .taste.cli import run
         try:
@@ -205,7 +216,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "bench":
         return asyncio.run(_bench(args.host, args.port, args.n))
     from .server import mcp, warmup
-    warmup()
+    if os.environ.get("AGENT_BRIDGE_WARMUP", "1") != "0":
+        warmup()
     transport = getattr(args, "transport", "stdio")
     if transport != "stdio":
         mcp.settings.port = args.http_port

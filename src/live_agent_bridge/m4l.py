@@ -20,6 +20,8 @@ import os
 from pathlib import Path
 from typing import Any
 
+from .paths import default_user_library
+
 DEFAULT_PORT = 9878
 MAX_FRAME = 1024 * 1024
 MAX_IN_FLIGHT = 32
@@ -36,8 +38,7 @@ def port() -> int:
 
 
 def device_folder() -> Path:
-    user = Path(os.environ.get("USERPROFILE", Path.home())) / "Documents" / "Ableton" / "User Library"
-    return user / "Presets" / "MIDI Effects" / DEVICE_NAME
+    return default_user_library() / "Presets" / "MIDI Effects" / DEVICE_NAME
 
 
 def install_status() -> dict:

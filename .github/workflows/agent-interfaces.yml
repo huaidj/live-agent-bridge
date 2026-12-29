@@ -1,0 +1,55 @@
+name: Agent interfaces
+on:
+  push:
+    branches: [main, feat/agent-interfaces]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, arch: x64}
+          - {os: windows-2025, arch: x64}
+          - {os: macos-15-intel, arch: x64}
+          - {os: macos-15, arch: arm64}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: '1'
+      ABLETON_PORT: '1'
+      ABLETON_MAX_PORT: '1'
+      AGENT_BRIDGE_PORT: '1'
+      AGENT_BRIDGE_WARMUP: '0'
+      ABLETON_MCP_WARMUP: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+          architecture: ${{ matrix.arch }}
+      - name: Build and install wheel
+        shell: bash
+        run: |
+          python -c "import platform; print(platform.platform(), platform.machine()); assert platform.machine().lower() in {'x64':['x86_64','amd64'], 'arm64':['arm64','aarch64']}['${{ matrix.arch }}']"
+          python -m pip wheel --no-deps --wheel-dir dist .
+          python -c "import glob, subprocess, sys; subprocess.check_call([sys.executable, '-m', 'pip', 'install', glob.glob('dist/*.whl')[0] + '[dev,audio]'])"
+      - name: Check installed Skill, CLI, stdio MCP and device staging
+        run: |
+          python scripts/agent.py --check
+          python -m pytest -q tests/test_agent_interfaces.py
+      - name: Run offline regression suite
+        run: python -m pytest -q --ignore=tests/test_agent_interfaces.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: live-agent-bridge-${{ matrix.os }}
+          path: dist/*.whl
+          if-no-files-found: error
+          retention-days: 7

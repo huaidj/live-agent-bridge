@@ -8,3 +8,4 @@ __pycache__/
 .env*
 artifacts/
 full_live_test_results.json
+dist/

@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from .audio.features import VERSION as _SIGNAL_VERSION  # numpy is only imported lazily there
+from .paths import default_user_library, latest_preference
 
 AUDIO_EXT = {".wav", ".aif", ".aiff", ".flac", ".mp3", ".ogg", ".m4a"}
 
@@ -102,11 +103,7 @@ class Root:
 
 
 def _latest_live_prefs() -> Path | None:
-    base = Path(os.environ.get("APPDATA", "")) / "Ableton"
-    cands = [p for p in base.glob("Live */Preferences/Library.cfg")]
-    if not cands:
-        return None
-    return max(cands, key=lambda p: p.stat().st_mtime)
+    return latest_preference("Library.cfg")
 
 
 def discover_roots() -> list[Root]:
@@ -141,7 +138,7 @@ def discover_roots() -> list[Root]:
     from .splice import sample_roots as _splice_roots
     for path, label in _splice_roots():
         add(path, "user_folders", None, label)
-    user_lib = user_lib or str(Path.home() / "Documents" / "Ableton" / "User Library")
+    user_lib = os.getenv("ABLETON_USER_LIBRARY") or user_lib or str(default_user_library())
     add(user_lib, "user_library", None, "User Library")
     for core in sorted(Path("C:/ProgramData/Ableton").glob("Live */Resources/Core Library")) if os.name == "nt" \
             else sorted(Path("/Applications").glob("Ableton Live */Contents/App-Resources/Core Library")):
