@@ -49,6 +49,39 @@ class LomError(Exception):
     pass
 
 
+def midi_profile(clip, live_version):
+    """Live 13 preview. Never infer a piano roll from an unreadable type."""
+    missing = object()
+    try:
+        raw = getattr(clip, "midi_clip_type", missing)
+        audio = bool(clip.is_audio_clip)
+        midi = bool(clip.is_midi_clip)
+    except Exception:
+        raw, audio, midi = None, False, False
+    kind = "unknown"
+    value = raw if type(raw) is int else None
+    if audio:
+        kind = "audio"
+    elif value == 1:
+        kind = "step_sequencer"
+    elif midi and value == 0:
+        kind = "piano_roll"
+    elif midi and raw is missing:
+        try:
+            if 0 < int(live_version.split(".")[0]) < 13:
+                kind = "legacy"
+        except (AttributeError, ValueError, TypeError):
+            pass
+    return {"midi_clip_type": value, "clip_kind": kind,
+            "notes_supported": kind in ("legacy", "piano_roll")}
+
+
+def require_piano(clip, live_version):
+    profile = midi_profile(clip, live_version)
+    if not profile["notes_supported"]:
+        raise LomError("unsupported: piano roll required, clip kind is " + profile["clip_kind"])
+
+
 class Registry(object):
     """Maps stable integer handles to live objects (bounded LRU)."""
 
@@ -273,6 +306,10 @@ class Lom(object):
     def call(self, path, method, args=None, kwargs=None):
         obj = self.resolve(path)
         check_name(method)
+        if hasattr(obj, "is_midi_clip") and (
+                "note" in method or (method in ("quantize", "quantize_pitch", "duplicate_region")
+                                     and not getattr(obj, "is_audio_clip", False))):
+            require_piano(obj, getattr(self, "live_version", None))
         fn = getattr(obj, method, None)
         if fn is None or not callable(fn):
             raise LomError("%s has no method %r" % (type(obj).__name__, method))

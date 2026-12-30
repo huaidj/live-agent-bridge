@@ -81,6 +81,7 @@ class Core(object):
         self.jobs = deque()
         self.server = Server(host, port, self.on_request, self.on_connect, self.on_disconnect, self.log)
         self.live_version = live_version
+        self.lom.live_version = live_version
         self.tick_mode = "update_display"
         self.last_tick = clock()
         self.tick_count = 0
@@ -361,6 +362,7 @@ class Core(object):
         sel_scene = view.selected_scene
         scenes = list(s.scenes)
         snap = {
+            "live_version": self.live_version, "target_live_major": 13,
             "tempo": s.tempo,
             "signature": [s.signature_numerator, s.signature_denominator],
             "is_playing": s.is_playing,

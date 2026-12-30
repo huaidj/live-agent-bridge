@@ -1,6 +1,6 @@
 [project]
 name = "live-agent-bridge"
-version = "1.1.0"
+version = "1.1.1.dev13+panel.3"
 description = "Fast, full-featured MCP bridge between AI agents and Ableton Live (Live API Remote Script + FastMCP)"
 readme = "README.md"
 requires-python = ">=3.11"

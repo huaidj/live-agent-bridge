@@ -1,6 +1,12 @@
-# Live Agent Bridge
+# HuaiDJ Live Agent Bridge
 
 [English](README.md) · **简体中文** · [繁體中文](README.zh-TW.md) · [下载 v1.1.0](https://github.com/huaidj/live-agent-bridge/releases/tag/v1.1.0) · [工具参考](docs/TOOLS.md)
+
+> **当前分支是 Live 13 预览版** · 下方下载链接指向稳定版。要测试本分支，在源码目录运行 `uv venv --python 3.12` 和 `uv pip install .`，在独立测试库中配套使用同一版本的远程脚本与 Max 文件。Live 13 实机验证待完成。
+>
+> 编辑前检查 `clip_kind` 和 `notes_supported`。[Live 13 更新说明](https://www.ableton.com/en/release-notes/live-13-beta/)列出了 `midi_clip_type`。编号暂参考[社区实现](https://github.com/ahujasid/ableton-mcp/blob/main/MCP_Server/server.py)，0 为钢琴卷帘，1 为步进音序。步进片段和未知类型会阻止音符操作。旧版 Live 缺少此属性时沿用原有 MIDI 接口。 偏好设置优先查找 Live 13。设置 `ABLETON_LIVE_MAJOR=12` 可限定只读取 Live 12 的偏好。
+>
+> 新版 Max 面板显示本机端口和连接数。请保留同一版本的七个文件。面板仍待 Live 实机验收。
 
 让 Agent 或终端读取 Live 工程，查看轨道和设备、预览 Max for Live 参数调整，或按工程速度查找本机的 Splice 底鼓。MCP、JSON 命令行和 Agent Skill 共用一份工具清单。
 

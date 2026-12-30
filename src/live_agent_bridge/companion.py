@@ -8,7 +8,7 @@ from pathlib import Path
 from .m4l import DEVICE_NAME
 from .paths import default_user_library
 
-FILES = ("LOM_API_Bridge.amxd", "LOM_API_Bridge.maxpat", "node_bridge.js",
+FILES = ("LOM_API_Bridge.amxd", "LOM_API_Bridge.maxpat", "node_bridge.js", "bridge_panel.js",
          "max_lom_runtime.js", "lom_schema.json", "LICENSE")
 
 

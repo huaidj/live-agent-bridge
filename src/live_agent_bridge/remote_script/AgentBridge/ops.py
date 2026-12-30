@@ -6,7 +6,7 @@ Signature: ``op(ctx, **args) -> result | generator``.
 
 import re
 
-from .lom import LomError, is_lom, ordered_props
+from .lom import LomError, is_lom, midi_profile, ordered_props, require_piano
 
 OPS = {}
 
@@ -405,7 +405,7 @@ def track_info(ctx, track, clips=True):
             c = cs.clip if cs.has_clip else None
             if c is None:
                 continue
-            slots.append({"slot": i, "name": c.name, "length": c.length, "is_midi": c.is_midi_clip,
+            slots.append({**midi_profile(c, ctx.live_version), "slot": i, "name": c.name, "length": c.length, "is_midi": c.is_midi_clip,
                           "looping": c.looping, "is_playing": c.is_playing, "color": c.color})
         out["clips"] = slots
         try:
@@ -556,7 +556,7 @@ def clip_create(ctx, track, slot, length=4.0, name=None, notes=None, color=None,
         c.looping = looping
     out = ctx.lom.ref(c)
     if notes:
-        out["notes_added"] = add_notes(c, notes)
+        out["notes_added"] = add_notes(c, notes, ctx.live_version)
     return out
 
 
@@ -591,6 +591,7 @@ def clip_stop(ctx, track, slot=None):
 def clip_info(ctx, clip=None, track=None, slot=None):
     c = clip_of(ctx, clip, track, slot)
     out = {"ref": ctx.lom.ref(c)}
+    out.update(midi_profile(c, ctx.live_version))
     for a in ("name", "length", "is_midi_clip", "is_audio_clip", "looping", "loop_start", "loop_end",
               "start_marker", "end_marker", "is_playing", "is_recording", "color", "muted",
               "signature_numerator", "signature_denominator", "launch_mode", "launch_quantization",
@@ -675,9 +676,8 @@ def _note_spec(n):
     return Live.Clip.MidiNoteSpecification(**kw)
 
 
-def add_notes(clip, notes):
-    if not clip.is_midi_clip:
-        raise OpError("not a MIDI clip")
+def add_notes(clip, notes, live_version):
+    require_piano(clip, live_version)
     specs = tuple(_note_spec(n) for n in notes)
     ids = clip.add_new_notes(specs)
     try:
@@ -703,6 +703,7 @@ def _range(clip, from_pitch, pitch_span, from_time, time_span):
 def notes_get(ctx, clip=None, track=None, slot=None, from_pitch=0, pitch_span=128, from_time=0.0,
               time_span=None):
     c = clip_of(ctx, clip, track, slot)
+    require_piano(c, ctx.live_version)
     notes = c.get_notes_extended(*_range(c, from_pitch, pitch_span, from_time, time_span))
     out = [_note_out(n) for n in notes]
     out.sort(key=lambda n: (n["start_time"], n["pitch"]))
@@ -712,15 +713,16 @@ def notes_get(ctx, clip=None, track=None, slot=None, from_pitch=0, pitch_span=12
 @op("notes.add", mutates=True)
 def notes_add(ctx, notes, clip=None, track=None, slot=None):
     c = clip_of(ctx, clip, track, slot)
-    return {"added": add_notes(c, notes)}
+    return {"added": add_notes(c, notes, ctx.live_version)}
 
 
 @op("notes.replace", mutates=True)
 def notes_replace(ctx, notes, clip=None, track=None, slot=None, from_pitch=0, pitch_span=128,
                   from_time=0.0, time_span=None):
     c = clip_of(ctx, clip, track, slot)
+    require_piano(c, ctx.live_version)
     c.remove_notes_extended(*_range(c, from_pitch, pitch_span, from_time, time_span))
-    return {"added": add_notes(c, notes) if notes else 0}
+    return {"added": add_notes(c, notes, ctx.live_version) if notes else 0}
 
 
 @op("notes.write", mutates=True)
@@ -738,8 +740,7 @@ def notes_write(ctx, notes, track=None, slot=None, clip=None, length=None, name=
         c = cs.clip
     else:
         c = ctx.lom.resolve(clip)
-    if not c.is_midi_clip:
-        raise OpError("not a MIDI clip")
+    require_piano(c, ctx.live_version)
     if length and not created and c.length < length:
         c.loop_end = float(length)
         c.end_marker = float(length)
@@ -748,7 +749,7 @@ def notes_write(ctx, notes, track=None, slot=None, clip=None, length=None, name=
     if mode == "replace":
         c.remove_notes_extended(int(from_pitch), int(pitch_span), 0.0, max(c.length, length or 0) + 1e6)
     out = ctx.lom.ref(c)
-    out.update({"created": created, "added": add_notes(c, notes) if notes else 0, "length": c.length})
+    out.update({"created": created, "added": add_notes(c, notes, ctx.live_version) if notes else 0, "length": c.length})
     return out
 
 
@@ -756,6 +757,7 @@ def notes_write(ctx, notes, track=None, slot=None, clip=None, length=None, name=
 def notes_remove(ctx, clip=None, track=None, slot=None, note_ids=None, from_pitch=0, pitch_span=128,
                  from_time=0.0, time_span=None):
     c = clip_of(ctx, clip, track, slot)
+    require_piano(c, ctx.live_version)
     if note_ids:
         c.remove_notes_by_id(list(note_ids))
         return {"removed": len(note_ids)}
@@ -767,6 +769,7 @@ def notes_remove(ctx, clip=None, track=None, slot=None, note_ids=None, from_pitc
 def notes_modify(ctx, changes, clip=None, track=None, slot=None):
     """changes: [{note_id, pitch?, start_time?, duration?, velocity?, mute?, probability?, ...}]"""
     c = clip_of(ctx, clip, track, slot)
+    require_piano(c, ctx.live_version)
     by_id = dict((int(ch["note_id"]), ch) for ch in changes)
     notes = c.get_notes_by_id(list(by_id))
     for n in notes:
@@ -784,7 +787,7 @@ def notes_modify(ctx, changes, clip=None, track=None, slot=None):
 def arrangement_clips(ctx, track):
     t = track_of(ctx, track)
     return [{"name": c.name, "start_time": c.start_time, "end_time": c.end_time, "length": c.length,
-             "is_midi": c.is_midi_clip, "ref": ctx.lom.ref(c, with_path=False)}
+             **midi_profile(c, ctx.live_version), "is_midi": c.is_midi_clip, "ref": ctx.lom.ref(c, with_path=False)}
             for c in t.arrangement_clips]
 
 
@@ -810,7 +813,7 @@ def arrangement_create_midi_clip(ctx, track, start_time, length, name=None, note
         c.name = name
     out = ctx.lom.ref(c)
     if notes:
-        out["notes_added"] = add_notes(c, notes)
+        out["notes_added"] = add_notes(c, notes, ctx.live_version)
     return out
 
 

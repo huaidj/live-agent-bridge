@@ -327,8 +327,49 @@ function createLomBridge(schema, dependencies) {
             native_type: identity.native_type, metadata_not_current: identity.metadata_not_current,
             info_snapshot: identity.info_snapshot, compatibility: identity.compatibility, backend: "max"};
     }
+    // Cache only the host major version. A clip may change between requests.
+    var hostMajor = null;
+    function singleAtom(value) {
+        return Array.isArray(value) && value.length === 1 ? value[0] : value;
+    }
+    function clipProfile(resolved) {
+        var kind = "unknown", value = null, major, raw, midi, audio;
+        if (resolved.clip_profile) { return resolved.clip_profile; }
+        try {
+            audio = singleAtom(resolved.api.get("is_audio_clip"));
+            midi = singleAtom(resolved.api.get("is_midi_clip"));
+            if (audio === 1 || audio === true) {
+                kind = "audio";
+            } else if (audio === 0 || audio === false) {
+                if (/\bmidi_clip_type\b/.test(resolved.info_snapshot || "")) {
+                    raw = singleAtom(resolved.api.get("midi_clip_type"));
+                    if (typeof raw === "number" && isFinite(raw) && Math.floor(raw) === raw) { value = raw; }
+                    if (value === 1) { kind = "step_sequencer"; }
+                    if (value === 0 && (midi === 1 || midi === true)) { kind = "piano_roll"; }
+                } else if (midi === 1 || midi === true) {
+                    if (hostMajor === null) {
+                        major = singleAtom(deps.makeAPI(function () {}, "live_app").call("get_major_version"));
+                        if (typeof major === "number" && major > 0 && Math.floor(major) === major) { hostMajor = major; }
+                    }
+                    if (hostMajor !== null && hostMajor < 13) { kind = "legacy"; }
+                }
+            }
+        } catch (ignored) { kind = "unknown"; }
+        resolved.clip_profile = {midi_clip_type: value, clip_kind: kind,
+            notes_supported: kind === "legacy" || kind === "piano_roll"};
+        return resolved.clip_profile;
+    }
+    function checkClipCall(resolved, name) {
+        var profile, region = /^(quantize|quantize_pitch|duplicate_region)$/.test(name);
+        if (resolved.object_type !== "Clip" || (!region && !/note/.test(name))) { return; }
+        profile = clipProfile(resolved);
+        if (!profile.notes_supported && !(region && profile.clip_kind === "audio")) {
+            fault("Piano roll required, clip kind is " + profile.clip_kind, "unsupported");
+        }
+    }
     function publicTarget(resolved) {
         var result = {path: resolved.path, object_type: resolved.object_type, identity: resolved.identity, backend: "max"};
+        if (resolved.clip_profile) { result.clip_profile = resolved.clip_profile; }
         if (resolved.native_type && resolved.native_type !== resolved.object_type) { result.native_type = resolved.native_type; }
         if (resolved.compatibility) { result.compatibility = resolved.compatibility; }
         return result;
@@ -650,7 +691,10 @@ function createLomBridge(schema, dependencies) {
         }
         if (["resolve", "get", "set", "call", "observe", "capabilities"].indexOf(op) < 0) { fault("Unsupported operation"); }
         resolved = target(request);
-        if (op === "resolve") { return {status: "ok", target: publicTarget(resolved)}; }
+        if (op === "resolve") {
+            if (resolved.object_type === "Clip") { clipProfile(resolved); }
+            return {status: "ok", target: publicTarget(resolved)};
+        }
         if (op === "capabilities") {
             offset = request.offset === undefined ? 0 : integer(request.offset, "offset", 0, 2147483647);
             limit = request.limit === undefined ? 100 : integer(request.limit, "limit", 1, 1024);
@@ -661,6 +705,7 @@ function createLomBridge(schema, dependencies) {
             return result;
         }
         item = member(request.object_type, request.member, op === "observe" ? "observe" : op);
+        if (op === "call") { checkClipCall(resolved, item.name); }
         exposed(resolved, item, op === "call" && request.dry_run !== false);
         if (op === "get") {
             value = read(resolved, item);

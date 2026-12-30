@@ -14,6 +14,9 @@ function createServer(options) {
     const sockets = new Set();
     const ownerCounts = new Map();
     let shuttingDown = false;
+    function clientCount() {
+        if (options.onClients) options.onClients(sockets.size);
+    }
     let catalogue = options.schema || null;
     if (!catalogue) {
         try { catalogue = JSON.parse(fs.readFileSync(path.join(__dirname, "lom_schema.json"), "utf8")); }
@@ -69,6 +72,7 @@ function createServer(options) {
     const server = net.createServer(socket => {
         if (shuttingDown || sockets.size >= maxConnections) { socket.destroy(); return; }
         sockets.add(socket);
+        clientCount();
         socket.setNoDelay(true);
         socket.setTimeout(600000, () => socket.destroy());
         socket._lomOwners = new Set();
@@ -105,6 +109,7 @@ function createServer(options) {
         socket.on("error", () => {});
         socket.on("close", () => {
             sockets.delete(socket);
+            clientCount();
             for (const owner of socket._lomOwners) {
                 const remaining = (ownerCounts.get(owner) || 1) - 1;
                 if (remaining > 0) ownerCounts.set(owner, remaining);
@@ -117,8 +122,10 @@ function createServer(options) {
     });
     return {
         server,
-        listen(port = 9878) {
-            if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("Invalid loopback port");
+        async listen(port = 9878) {
+            if (!Number.isInteger(port) || port < 1 || port > 65535) {
+                throw new Error("ABLETON_MAX_PORT must contain only decimal digits (1-65535)");
+            }
             return new Promise((resolve, reject) => {
                 server.once("error", reject);
                 server.listen(port, "127.0.0.1", () => { server.removeListener("error", reject); resolve(server.address()); });
@@ -151,15 +158,68 @@ try { maxApi = require("max-api"); } catch (error) {
     if (require.main === module) throw new Error("This script is hosted by Node for Max; max-api is provided by Max.");
 }
 if (maxApi) {
-    const bridge = createServer({sendToMax: (id, request) => maxApi.outlet("request", id, request)});
+    let listening = 0, ready = false, clients = 0, failure = "", last = "";
+    let closing;
+    function panel(heartbeat = false) {
+        // A deferred bridge_ready or client-count event can outlive closebang.
+        if (closing) return;
+        const current = failure || (listening && ready ? "ready" : "starting");
+        const key = [current, listening, clients].join(" ");
+        if (heartbeat || key !== last) {
+            last = key;
+            maxApi.outlet("panel", current, listening, clients);
+        }
+    }
+    const bridge = createServer({
+        sendToMax: (id, request) => maxApi.outlet("request", id, request),
+        onClients: count => { clients = count; panel(); }
+    });
     maxApi.addHandler("response", (id, result) => bridge.response(String(id), String(result)));
-    maxApi.addHandler("bridge_ready", () => maxApi.post("LOM API bridge ready (loopback only)."));
-    maxApi.addHandler("bridge_error", detail => maxApi.post("LOM API bridge is not ready: " + String(detail)));
-    maxApi.addHandler("bridge_state", () => {}); // Detailed bootstrap state is available through request op=readiness.
-    maxApi.addHandler("shutdown", () => bridge.close());
-    const port = process.env.ABLETON_MAX_PORT === undefined ? 9878 : Number(process.env.ABLETON_MAX_PORT);
-    bridge.listen(port).then(() => maxApi.outlet("request_readiness"))
-        .catch(error => maxApi.post("LOM API listener failed: " + String(error)));
-    process.once("SIGTERM", () => bridge.close());
-    process.once("SIGINT", () => bridge.close());
+    maxApi.addHandler("bridge_ready", () => {
+        ready = true;
+        if (listening) failure = "";
+        panel();
+    });
+    maxApi.addHandler("bridge_error", detail => {
+        if (closing || failure === "busy") return;
+        ready = false; failure = "error"; panel();
+        maxApi.post("LOM API bridge is not ready: " + String(detail));
+    });
+    maxApi.addHandler("bridge_state", json => {
+        // A bootstrap error may precede Node startup. Recover the missed indication
+        // from the existing Max snapshot, without superseding a later ready or bind failure.
+        if (!listening || ready || failure || closing) return;
+        let state;
+        try { state = JSON.parse(String(json)); } catch { return; }
+        if (state && state.native_ready === true && state.runtime_ready === false &&
+                typeof state.bootstrap_error === "string" && state.bootstrap_error.length) {
+            failure = "error"; panel();
+        }
+    });
+    const timer = setInterval(() => panel(true), 3000);
+    timer.unref();
+    const shutdown = () => {
+        if (!closing) {
+            clearInterval(timer);
+            failure = "offline";
+            panel();
+            closing = bridge.close();
+        }
+        return closing;
+    };
+    maxApi.addHandler("shutdown", shutdown);
+    // Only an absent variable selects the default. Never coerce blanks to an ephemeral port.
+    const raw = process.env.ABLETON_MAX_PORT;
+    const port = raw === undefined ? 9878 : (/^[0-9]+$/.test(raw) ? Number(raw) : NaN);
+    bridge.listen(port).then(address => {
+        if (closing) return;
+        listening = address.port; panel();
+        return maxApi.outlet("request_readiness");
+    }).catch(error => {
+        if (closing) return;
+        failure = error.code === "EADDRINUSE" ? "busy" : "error"; panel();
+        maxApi.post("LOM API listener failed: " + String(error));
+    });
+    process.once("SIGTERM", shutdown);
+    process.once("SIGINT", shutdown);
 }

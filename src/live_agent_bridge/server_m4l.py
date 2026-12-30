@@ -12,11 +12,17 @@ from .server import RW, mcp
 
 _client: m4l.M4LClient | None = None
 
+# Live 12.4.15 additions beyond the public 12.4.5 LOM snapshot.
+_CLIP_SCALE = frozenset({"root_note", "scale_name", "scale_mode", "scale_intervals"})
+
 
 def _get_client() -> m4l.M4LClient:
     global _client
+    configured = m4l.port()
     if _client is None:
-        _client = m4l.M4LClient()
+        _client = m4l.M4LClient(port_=configured)
+    elif _client.port != configured:
+        raise m4l.M4LError("ABLETON_MAX_PORT changed during the session. Start a new client session.")
     return _client
 
 
@@ -40,16 +46,20 @@ async def m4l_bridge(
     Writes are previews unless write=true, and are bound to the identity a fresh resolve returned.
     Device errors (object_type_mismatch, unknown_member, stale_identity, ...) are tool errors.
     The first poll after observe also carries the value current at subscribe time."""
+    try:
+        client = _get_client()
+    except m4l.M4LError as error:
+        raise ToolError(str(error)) from None
     if action == "status":
-        out = {"install": m4l.install_status(), "port": m4l.port()}
+        out = {"install": m4l.install_status(), "port": client.port}
         try:
-            out["readiness"] = await _get_client().readiness()
+            out["readiness"] = await client.readiness()
             out["connected"] = True
         except m4l.M4LError as error:
             out["connected"], out["detail"] = False, str(error)
         return out
     try:
-        result = await _dispatch(_get_client(), action, path, object_type, member, value, arguments, write,
+        result = await _dispatch(client, action, path, object_type, member, value, arguments, write,
                                  subscription_id, offset, limit)
     except m4l.M4LError as error:
         raise ToolError(str(error)) from None
@@ -78,6 +88,17 @@ async def _dispatch(client: m4l.M4LClient, action: str, path: str | None, object
         return await client.capabilities(path, object_type, member, offset or 0, limit or 100)
     if not member:
         raise ToolError("member is required")
+    if object_type == "Clip" and member in _CLIP_SCALE:
+        # Check the current target on every request. A schema entry alone is not a runtime capability.
+        probe = await client.capabilities(path, object_type, member)
+        if probe.get("status") != "ok":
+            return probe
+        members = probe.get("members")
+        item = members[0] if isinstance(members, list) and len(members) == 1 else None
+        if not isinstance(item, dict) or item.get("name") != member or item.get("exposed") is not True:
+            raise ToolError(f"unsupported: Clip.{member} was not confirmed by LiveAPI.info")
+        if not isinstance(item.get("access"), list) or action not in item["access"]:
+            raise ToolError(f"operation_not_permitted: Clip.{member} does not allow {action}")
     if action == "get":
         return await client.get(path, object_type, member, offset, limit)
     if action == "set":
