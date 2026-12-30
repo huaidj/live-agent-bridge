@@ -2,6 +2,8 @@
 
 The device uses Max for Live's LiveAPI and Node for Max to serve a loopback connection on TCP port `9878`. The Python Remote Script uses a separate connection.
 
+Leave `ABLETON_MAX_PORT` unset on both sides for the default. A custom value must use ASCII decimal digits in the range 1–65535. Leading zeros are decimal. Empty strings, whitespace, zero, signs, fractions and out-of-range values are rejected before binding or connecting. Invalid configuration displays **Setup error** and logs a diagnostic in Max. **Port in use** remains visible if a Max error arrives after a binding conflict. Use the same setting for Node for Max and the client. A port change requires a new client session.
+
 From the installed wheel run `live-agent-bridge install-max`. A different existing device is preserved. Use `--destination` with a new folder to stage another version. For manual installation copy the `LOM API Bridge` folder into `Presets/MIDI Effects` under the configured Ableton User Library. Leave the `.amxd`, runtime scripts and schema together. Load `LOM_API_Bridge` onto a MIDI track in the target Live Set. Use `m4l_bridge` with action `status` to inspect the connection and runtime readiness.
 
 `get` and `observe` operate on LiveAPI members exposed by the device. `set` and `call` preview by default. An actual write requires `write=true` and is bound to the resolved object identity. After an uncertain write, read the value before deciding whether to issue a different operation. The client can confirm delayed scalar results and bounded float rounding with a readback.

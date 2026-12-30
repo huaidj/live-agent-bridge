@@ -1,3 +1,3 @@
 """Ableton Live <-> AI agent MCP bridge."""
 
-__version__ = "1.1.1.dev13+panel.2"
+__version__ = "1.1.1.dev13+panel.3"

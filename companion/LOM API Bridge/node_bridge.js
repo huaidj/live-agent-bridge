@@ -122,8 +122,10 @@ function createServer(options) {
     });
     return {
         server,
-        listen(port = 9878) {
-            if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("Invalid loopback port");
+        async listen(port = 9878) {
+            if (!Number.isInteger(port) || port < 1 || port > 65535) {
+                throw new Error("ABLETON_MAX_PORT must contain only decimal digits (1-65535)");
+            }
             return new Promise((resolve, reject) => {
                 server.once("error", reject);
                 server.listen(port, "127.0.0.1", () => { server.removeListener("error", reject); resolve(server.address()); });
@@ -179,10 +181,21 @@ if (maxApi) {
         panel();
     });
     maxApi.addHandler("bridge_error", detail => {
+        if (closing || failure === "busy") return;
         ready = false; failure = "error"; panel();
         maxApi.post("LOM API bridge is not ready: " + String(detail));
     });
-    maxApi.addHandler("bridge_state", () => {}); // Detailed bootstrap state is available through request op=readiness.
+    maxApi.addHandler("bridge_state", json => {
+        // A bootstrap error may precede Node startup. Recover the missed indication
+        // from the existing Max snapshot, without superseding a later ready or bind failure.
+        if (!listening || ready || failure || closing) return;
+        let state;
+        try { state = JSON.parse(String(json)); } catch { return; }
+        if (state && state.native_ready === true && state.runtime_ready === false &&
+                typeof state.bootstrap_error === "string" && state.bootstrap_error.length) {
+            failure = "error"; panel();
+        }
+    });
     const timer = setInterval(() => panel(true), 3000);
     timer.unref();
     const shutdown = () => {
@@ -195,12 +208,15 @@ if (maxApi) {
         return closing;
     };
     maxApi.addHandler("shutdown", shutdown);
-    const port = process.env.ABLETON_MAX_PORT === undefined ? 9878 : Number(process.env.ABLETON_MAX_PORT);
+    // Only an absent variable selects the default. Never coerce blanks to an ephemeral port.
+    const raw = process.env.ABLETON_MAX_PORT;
+    const port = raw === undefined ? 9878 : (/^[0-9]+$/.test(raw) ? Number(raw) : NaN);
     bridge.listen(port).then(address => {
         if (closing) return;
         listening = address.port; panel();
         return maxApi.outlet("request_readiness");
     }).catch(error => {
+        if (closing) return;
         failure = error.code === "EADDRINUSE" ? "busy" : "error"; panel();
         maxApi.post("LOM API listener failed: " + String(error));
     });

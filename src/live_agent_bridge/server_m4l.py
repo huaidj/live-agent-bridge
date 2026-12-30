@@ -18,8 +18,11 @@ _CLIP_SCALE = frozenset({"root_note", "scale_name", "scale_mode", "scale_interva
 
 def _get_client() -> m4l.M4LClient:
     global _client
+    configured = m4l.port()
     if _client is None:
-        _client = m4l.M4LClient()
+        _client = m4l.M4LClient(port_=configured)
+    elif _client.port != configured:
+        raise m4l.M4LError("ABLETON_MAX_PORT changed during the session. Start a new client session.")
     return _client
 
 
@@ -43,16 +46,20 @@ async def m4l_bridge(
     Writes are previews unless write=true, and are bound to the identity a fresh resolve returned.
     Device errors (object_type_mismatch, unknown_member, stale_identity, ...) are tool errors.
     The first poll after observe also carries the value current at subscribe time."""
+    try:
+        client = _get_client()
+    except m4l.M4LError as error:
+        raise ToolError(str(error)) from None
     if action == "status":
-        out = {"install": m4l.install_status(), "port": m4l.port()}
+        out = {"install": m4l.install_status(), "port": client.port}
         try:
-            out["readiness"] = await _get_client().readiness()
+            out["readiness"] = await client.readiness()
             out["connected"] = True
         except m4l.M4LError as error:
             out["connected"], out["detail"] = False, str(error)
         return out
     try:
-        result = await _dispatch(_get_client(), action, path, object_type, member, value, arguments, write,
+        result = await _dispatch(client, action, path, object_type, member, value, arguments, write,
                                  subscription_id, offset, limit)
     except m4l.M4LError as error:
         raise ToolError(str(error)) from None

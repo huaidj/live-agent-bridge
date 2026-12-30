@@ -16,6 +16,7 @@ def probe(member, exposed):
 @pytest.mark.parametrize("member", ["root_note", "scale_name", "scale_mode", "scale_intervals"])
 async def test_scale_checks_current_target_and_never_guesses(monkeypatch, member):
     client = AsyncMock(spec=m4l.M4LClient)
+    client.port = m4l.port()
     client.capabilities.side_effect = [
         probe(member, True), probe(member, None), probe(member, False),
         {"status": "ok", "members": []}, probe("other", True),
@@ -38,6 +39,7 @@ async def test_scale_checks_current_target_and_never_guesses(monkeypatch, member
 
 async def test_scale_denies_unsupported_actions_before_dispatch(monkeypatch):
     client = AsyncMock(spec=m4l.M4LClient)
+    client.port = m4l.port()
     client.capabilities.return_value = probe("scale_intervals", True)
     monkeypatch.setattr(server_m4l, "_client", client)
     async with create_connected_server_and_client_session(server.mcp._mcp_server) as session:

@@ -34,7 +34,12 @@ class M4LError(Exception):
 
 def port() -> int:
     value = os.environ.get("ABLETON_MAX_PORT")
-    return int(value) if value else DEFAULT_PORT
+    if value is None:
+        return DEFAULT_PORT
+    digits = value.lstrip("0")
+    if value.isascii() and value.isdecimal() and 1 <= len(digits) <= 5 and int(digits) <= 65535:
+        return int(digits)
+    raise M4LError("ABLETON_MAX_PORT must contain only decimal digits (1-65535)")
 
 
 def device_folder() -> Path:
@@ -56,7 +61,9 @@ class M4LClient:
     def __init__(self, host: str = "127.0.0.1", port_: int | None = None, timeout: float = 10.0):
         if host not in ("127.0.0.1", "localhost", "::1"):
             raise ValueError("The Max bridge only listens on loopback")
-        self.host, self.port, self.timeout = host, port_ or port(), timeout
+        if port_ is not None and (type(port_) is not int or not 1 <= port_ <= 65535):
+            raise ValueError("Invalid loopback port (1-65535)")
+        self.host, self.port, self.timeout = host, port() if port_ is None else port_, timeout
         self.owner = "agent-bridge-%d" % os.getpid()
         self._reader: asyncio.StreamReader | None = None
         self._writer: asyncio.StreamWriter | None = None

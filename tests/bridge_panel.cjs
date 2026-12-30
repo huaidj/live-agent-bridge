@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const net = require("node:net");
 const readline = require("node:readline");
-const {once} = require("node:events");
+const {once, EventEmitter} = require("node:events");
 const {setTimeout: delay} = require("node:timers/promises");
 const {test} = require("node:test");
 const vm = require("node:vm");
@@ -103,7 +103,21 @@ async function until(condition) {
     assert.fail("Missing panel state");
 }
 
-function fixture(port, timers = {setInterval, clearInterval}) {
+function fixture(port, timers = {setInterval, clearInterval}, {early = false, stub = false} = {}) {
+    const binds = [], posts = [];
+    // Only this test adapter can request an ephemeral socket. Never bind a configured test value.
+    const network = {createServer(fn) {
+        const server = stub ? new EventEmitter() : net.createServer(fn);
+        const bind = !stub && server.listen.bind(server);
+        server.listen = (number, host, cb) => {
+            binds.push([number, host]);
+            if (!stub) return bind(port === null ? 0 : number, host, cb);
+            server.address = () => ({port: number});
+            queueMicrotask(cb);
+        };
+        if (stub) server.close = cb => cb();
+        return server;
+    }};
     const ui = display(), handlers = {};
     let schema = "";
     const max = {
@@ -112,12 +126,13 @@ function fixture(port, timers = {setInterval, clearInterval}) {
             readstring(n) { this.position += n; return schema.slice(this.position - n, this.position); }
             close() { this.isopen = false; }
         },
-        outlet: (_, action, ...args) => handlers[action](...args)
+        outlet: (_, action, ...args) => handlers[action]?.(...args)
     };
     vm.runInNewContext(read("max_lom_runtime.js"), max);
+    if (early) max.ready(); // No Node handler yet. Lose the first schema error.
     const api = {
         addHandler: (key, fn) => { handlers[key] = fn; },
-        post() {},
+        post(message) { posts.push(message); },
         outlet: (action, ...args) => {
             if (action === "panel") ui.state(...args);
             else if (action === "request_readiness") max.request_readiness();
@@ -128,15 +143,15 @@ function fixture(port, timers = {setInterval, clearInterval}) {
         }
     };
     vm.runInNewContext(read("node_bridge.js"), {
-        require: name => name === "max-api" ? api : require(name),
+        require: name => name === "max-api" ? api : name === "net" ? network : require(name),
         __dirname: dir, module: {}, Buffer, ...timers, setTimeout, clearTimeout,
-        process: {env: {ABLETON_MAX_PORT: String(port)}, once() {}}
+        process: {env: port == null ? {} : {ABLETON_MAX_PORT: String(port)}, once() {}}
     });
-    return {ui, max, restore: () => { schema = read("lom_schema.json"); }, close: handlers.shutdown};
+    return {ui, max, binds, posts, handlers, restore: () => { schema = read("lom_schema.json"); }, close: handlers.shutdown};
 }
 
 test("real Node loopback, Max bootstrap failure/recovery, sockets and port collision", async t => {
-    const f = fixture(0);
+    const f = fixture(null);
     t.after(f.close);
     const ui = f.ui;
     await until(() => ui.port > 0);
@@ -151,6 +166,10 @@ test("real Node loopback, Max bootstrap failure/recovery, sockets and port colli
     const second = fixture(ui.port);
     t.after(second.close);
     await until(() => second.ui.mode === "busy");
+    second.max.ready(); // A late bootstrap error must preserve the bind failure.
+    second.restore();
+    second.max.ready();
+    assert.equal(second.ui.mode, "busy");
     second.ui.onclick(25, 140);
     assert(second.ui.render("busy").includes("Port in use"));
     assert(second.ui.render().includes("Unavailable"));
@@ -187,7 +206,7 @@ test("capabilities reflect current, missing and stale LiveAPI.info without nativ
 test("heartbeat renews the watchdog, TCP reconnects, shutdown wins over late Max callbacks", async t => {
     // Drive the actual Node interval callback and Max Task deterministically.
     let tick, timer, cancelled = false;
-    const f = fixture(0, {
+    const f = fixture(null, {
         setInterval(fn, ms) {
             assert.equal(ms, 3000);
             tick = fn;
@@ -246,4 +265,39 @@ test("heartbeat renews the watchdog, TCP reconnects, shutdown wins over late Max
     f.max.request_readiness(); // Max delivery can lag behind closebang.
     assert.equal(ui.mode, "offline");
     assert.equal(ui.port, 0);
+});
+
+test("configured ports match the Python policy, invalid input never reaches net.listen", async () => {
+    const cases = JSON.parse(fs.readFileSync(path.join(__dirname, "m4l_ports.json"), "utf8"));
+    for (const [value, expected] of cases) {
+        const f = fixture(value, undefined, {stub: true});
+        try {
+            await delay(0);
+            f.restore();
+            f.max.ready();
+            if (expected === null) {
+                assert.deepEqual(f.binds, []);
+                assert(f.posts.some(line => line.includes("ABLETON_MAX_PORT")));
+                assert(f.ui.render().includes("Setup error"));
+                assert.equal(f.ui.port, 0);
+            } else {
+                assert.deepEqual(f.binds, [[expected, "127.0.0.1"]]);
+                assert.equal(f.ui.port, expected);
+                assert.equal(f.ui.mode, "ready");
+            }
+        } finally { await f.close(); }
+    }
+});
+
+test("a bootstrap failure before Node startup is visible and recoverable", async t => {
+    const f = fixture(null, undefined, {early: true, stub: true});
+    t.after(f.close);
+    await delay(0);
+    assert(f.ui.render().includes("Setup error"));
+    assert.equal(f.ui.port, 9878);
+    f.restore();
+    f.max.request_readiness();
+    assert(f.ui.render().includes("Ready"));
+    f.handlers.bridge_state(JSON.stringify({native_ready: true, runtime_ready: false, bootstrap_error: "late"}));
+    assert.equal(f.ui.mode, "ready");
 });
